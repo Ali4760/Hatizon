@@ -1,0 +1,27 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import { StoreFrame } from "@/components/store-frame";
+import { StoreFooter, StoreHeader } from "@/components/store-navigation";
+import "./globals.css";
+
+const baseUrl = process.env.HAZITON_PUBLIC_URL;
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  metadataBase: baseUrl ? new URL(baseUrl) : undefined,
+  title: { default: "Haziton | Gym & tech essentials", template: "%s | Haziton" },
+  description: "Shop supplements, lifting belts, gloves, headphones, smartwatches, charging accessories, and more at Haziton.",
+  robots: baseUrl ? undefined : { index: false, follow: false },
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en-PK">
+      <body>
+        <StoreFrame header={<StoreHeader />} footer={<StoreFooter />}>
+          {children}
+        </StoreFrame>
+      </body>
+    </html>
+  );
+}

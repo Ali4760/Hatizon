@@ -1,0 +1,69 @@
+"use client";
+
+import { PackageOpen, Truck } from "lucide-react";
+import { CatalogImage } from "./catalog-image";
+import { useEffect, useState } from "react";
+import { formatPkr, type Variant } from "@/lib/commerce";
+import { findCityDelivery, type DeliveryZone } from "@/lib/delivery";
+import { AddToCartButton, BuyNowButton } from "./cart-state";
+import { readDeliveryCity, rememberDeliveryCity } from "./cart-ui";
+
+export function ProductGallery({ images, name }: { images: string[]; name: string }) {
+  const [active, setActive] = useState(0);
+  const image = images[active] ?? images[0];
+  return (
+    <div>
+      <div className="detail-art">
+        {image ? <CatalogImage src={image} alt={`${name}${images.length > 1 ? `, photo ${active + 1}` : ""}`} fill preload={active === 0} sizes="(max-width: 650px) 94vw, 52vw" /> : <PackageOpen size={48} strokeWidth={1.35} aria-hidden="true" />}
+      </div>
+      {images.length > 1 && <div className="detail-thumbnails" aria-label="Product photos">
+        {images.map((src, index) => <button key={src + index} type="button" aria-label={`Show photo ${index + 1}`} aria-pressed={index === active} onClick={() => setActive(index)}>
+          <CatalogImage src={src} alt="" fill sizes="64px" />
+        </button>)}
+      </div>}
+    </div>
+  );
+}
+
+export function ProductPurchase({ variants, name, image }: { variants: Variant[]; name: string; image?: string }) {
+  const [selected, setSelected] = useState((variants.find((variant) => variant.stock > 0) ?? variants[0])?.sku);
+  const variant = variants.find((entry) => entry.sku === selected) ?? variants[0];
+  if (!variant) return <p className="store-muted">Currently unavailable</p>;
+
+  return (
+    <div>
+      <div className="variant-price-line" aria-live="polite">
+        <span className="variant-price">{formatPkr(variant.price)}</span>
+        {variant.originalPrice && variant.originalPrice > variant.price && <span className="product-original-price"><del>{formatPkr(variant.originalPrice)}</del> {variant.discountPercent}% off</span>}
+        <span className={`variant-stock${variant.stock > 0 ? "" : " sold-out"}`}>{variant.stock > 0 ? "In stock" : "Sold out"}</span>
+      </div>
+      {variants.length > 1 && <fieldset className="variant-options">
+        <legend>Options</legend>
+        <div className="variant-option-row">
+          {variants.map((entry) => <button type="button" key={entry.sku} aria-pressed={entry.sku === variant.sku} onClick={() => setSelected(entry.sku)}>
+            {entry.name}{entry.stock === 0 ? " · Sold out" : ""}
+          </button>)}
+        </div>
+      </fieldset>}
+      <div className="detail-buy-actions"><AddToCartButton className="store-button store-button-quiet detail-add-button" disabled={variant.stock === 0} item={{ sku: variant.sku, name, image, variant: variant.name, unitPrice: variant.price }}>
+        {variant.stock === 0 ? "Sold out" : "Add to cart"}
+      </AddToCartButton><BuyNowButton disabled={variant.stock === 0} item={{ sku: variant.sku, name, image, variant: variant.name, unitPrice: variant.price }} /></div>
+    </div>
+  );
+}
+
+export function DeliveryEstimator({ zones, otherCity, freeDelivery = false }: { zones: Record<string, DeliveryZone>; otherCity?: DeliveryZone; freeDelivery?: boolean }) {
+  const [city, setCity] = useState("");
+  useEffect(() => { setCity(readDeliveryCity()); }, []);
+  const quote = findCityDelivery(city, zones, otherCity);
+  return (
+    <div className="delivery-selector">
+      <h2><Truck size={18} aria-hidden="true" /> Delivery estimate</h2>
+      {freeDelivery && <p className="product-free-delivery">Free delivery for this product. Carts with other products may have a delivery charge.</p>}
+      {otherCity || Object.keys(zones).length ? <>
+        <label>Delivery city<input name="city" autoComplete="address-level2" placeholder="Enter your city" value={city} onChange={(event) => { setCity(event.target.value); rememberDeliveryCity(event.target.value); }} maxLength={100} /></label>
+        <p aria-live="polite">{quote ? `${freeDelivery ? "Free delivery" : formatPkr(quote.price)} · ${quote.estimate}. Final quote at checkout.` : city.trim() ? "Delivery is unavailable for this city. Check the spelling or contact us." : "Enter your city to check delivery."}</p>
+      </> : <p>Delivery estimates are currently unavailable.</p>}
+    </div>
+  );
+}

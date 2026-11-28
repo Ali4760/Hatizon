@@ -1,0 +1,17 @@
+{
+  "apphosting": {
+    "backendId": "hatizon-web",
+    "rootDir": "/",
+    "alwaysDeployFromSource": true,
+    "ignore": [
+      "node_modules",
+      ".git",
+      ".next",
+      ".haziton",
+      ".npm-cache",
+      "firebase-debug.log",
+      "firebase-debug.*.log",
+      "functions"
+    ]
+  }
+}

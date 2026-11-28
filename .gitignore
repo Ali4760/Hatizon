@@ -1,0 +1,15 @@
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.env*
+!.env.example
+.haziton-data/
+.haziton/
+.data/
+.npm-cache/
+.firebase/
+.local_build_*
+*firebase-adminsdk*.json
+service-account*.json
+*.log
