@@ -13,7 +13,7 @@ export async function storeResponse(run: () => Promise<Response>) {
     return await run();
   } catch (error) {
     if (error instanceof StoreError) return json({ error: error.message, quote: error.quote }, error.status);
-    console.error("A Hatizon commerce request failed");
+    console.error("A Hatizon commerce request failed:", error instanceof Error ? error.message : error);
     return json({ error: "The store could not complete this request. Please try again" }, 500);
   }
 }

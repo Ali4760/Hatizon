@@ -159,6 +159,7 @@ export function ProductEditor({ product, categories = shopCategories, close, sav
             {variant.sourceSku && <small className="hz-variant-source">Supplier SKU {variant.sourceSku}</small>}
           </div>)}
         </div>
+        {error && <p className="hz-manager-error" role="alert">{error}</p>}
         <div className="hz-form-actions">
           <button type="button" className="hz-btn" onClick={close}>Cancel</button>
           <button type="submit" className="hz-btn hz-primary" disabled={busy || uploading}>{busy ? "Saving…" : model.status === "published" ? "Save and publish" : "Save product"}</button>

@@ -98,9 +98,9 @@ export function Manager({ demo }: { demo: boolean }) {
         {editing !== undefined && <ProductEditor key={editing?.id || "new"} product={editing} categories={categories} close={() => setEditing(undefined)} saved={saveProduct} />}
         <Catalog products={products} edit={(product) => { setNotice(""); setError(""); setEditing(product); }}
           onPublished={async (message, publishError) => {
-            setNotice(message);
-            setError(publishError);
             await reload();
+            if (message) setNotice(message);
+            if (publishError) setError(publishError);
             router.refresh();
           }} />
       </>}
