@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 
 const messages: Record<number, string> = {
   400: "Check the sign-in details and try again.",
-  401: "The email, password, or authenticator code is incorrect.",
+  401: "The email or password is incorrect.",
   403: "This account is unavailable here.",
   429: "Too many attempts. Wait a few minutes and try again.",
   503: "Manager access has not been configured.",

@@ -10,7 +10,6 @@ const windowMilliseconds = 10 * 60 * 1000;
 const sharedState = globalThis as typeof globalThis & {
   hazitonDemoSecret?: Buffer;
   hazitonAdminAttempts?: { expires: number; count: number };
-  hazitonTotpUsed?: Set<number>;
 };
 
 type AdminSession = { email: string; expires: number; demo: boolean };
@@ -30,8 +29,7 @@ function sessionSecret(demo: boolean) {
 }
 
 export function ownerLoginAvailable() {
-  return Boolean(process.env.HAZITON_ADMIN_EMAIL && process.env.HAZITON_ADMIN_PASSWORD_HASH &&
-    sessionSecret(false) && (process.env.NODE_ENV !== "production" || process.env.HAZITON_ADMIN_TOTP_SECRET));
+  return Boolean(process.env.HAZITON_ADMIN_EMAIL && process.env.HAZITON_ADMIN_PASSWORD_HASH && sessionSecret(false));
 }
 
 function equalText(a: string, b: string) {
@@ -122,45 +120,6 @@ export async function requireAdmin(request: Request) {
   return Boolean(readAdminSession(token, adminHostname(request)));
 }
 
-function otpKey(value: string) {
-  const normalized = value.toUpperCase().replace(/[\s-]/g, "").replace(/=+$/, "");
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  if (!/^[A-Z2-7]{26,128}$/.test(normalized)) return null;
-  const bytes: number[] = [];
-  let buffer = 0;
-  let bits = 0;
-  for (const character of normalized) {
-    buffer = (buffer << 5) | alphabet.indexOf(character);
-    bits += 5;
-    if (bits >= 8) {
-      bits -= 8;
-      bytes.push((buffer >> bits) & 255);
-    }
-  }
-  return Buffer.from(bytes);
-}
-
-function verifyOtp(code: string, encodedKey: string) {
-  const key = otpKey(encodedKey);
-  if (!key || !/^\d{6}$/.test(code)) return false;
-  const current = Math.floor(Date.now() / 30_000);
-  const used = (sharedState.hazitonTotpUsed ??= new Set<number>());
-  for (const interval of used) if (interval < current - 1) used.delete(interval);
-
-  for (const interval of [current - 1, current, current + 1]) {
-    const counter = Buffer.alloc(8);
-    counter.writeBigUInt64BE(BigInt(interval));
-    const mac = createHmac("sha1", key).update(counter).digest();
-    const offset = mac[mac.length - 1] & 15;
-    const expected = String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
-    if (!used.has(interval) && equalText(code, expected)) {
-      used.add(interval);
-      return true;
-    }
-  }
-  return false;
-}
-
 export async function authenticateAdmin(input: unknown, hostname: string) {
   if (!input || typeof input !== "object") return { status: 400 as const };
   const credentials = input as Record<string, unknown>;
@@ -188,10 +147,6 @@ export async function authenticateAdmin(input: unknown, hostname: string) {
   const sameKey = timingSafeEqual(key, Buffer.from(digest, "hex"));
   if (!sameEmail || !sameKey) return { status: 401 as const };
 
-  const totpSecret = process.env.HAZITON_ADMIN_TOTP_SECRET;
-  if (totpSecret && (typeof credentials.code !== "string" || !verifyOtp(credentials.code, totpSecret))) {
-    return { status: 401 as const };
-  }
   sharedState.hazitonAdminAttempts.count = 0;
   return { status: 200 as const, token: createAdminSession(email, false) };
 }

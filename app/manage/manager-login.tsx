@@ -6,8 +6,8 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Brand } from "@/components/brand";
 
-export function ManagerLogin({ demo, configured, requiresCode }: {
-  demo: boolean; configured: boolean; requiresCode: boolean;
+export function ManagerLogin({ demo, configured }: {
+  demo: boolean; configured: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -45,8 +45,6 @@ export function ManagerLogin({ demo, configured, requiresCode }: {
         {configured && <form onSubmit={submit} className="hz-login-form">
           <label>Email<input type="email" name="email" autoComplete="username" maxLength={254} required /></label>
           <label>Password<input type="password" name="password" autoComplete="current-password" maxLength={256} required /></label>
-          {requiresCode && <label>Authenticator code<input inputMode="numeric" name="code" pattern="[0-9]{6}"
-            autoComplete="one-time-code" maxLength={6} required /></label>}
           <button className="hz-btn hz-primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
         </form>}
         {demo && <button className={`hz-btn ${configured ? "" : "hz-primary"}`} disabled={busy}

@@ -37,7 +37,3 @@ env:
     secret: HAZITON_SESSION_SECRET
     availability:
       - RUNTIME
-  - variable: HAZITON_ADMIN_TOTP_SECRET
-    secret: HAZITON_ADMIN_TOTP_SECRET
-    availability:
-      - RUNTIME

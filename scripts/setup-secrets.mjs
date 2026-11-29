@@ -29,18 +29,13 @@ async function main() {
     const salt = randomBytes(16).toString("hex");
     const passwordHash = `scrypt:${salt}:${scryptSync(adminPassword, Buffer.from(salt, "hex"), 64).toString("hex")}`;
     const sessionSecret = randomBytes(32).toString("hex");
-    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-    const totpSecret = Array.from(randomBytes(32), (byte) => alphabet[byte % 32]).join("");
 
     setSecret("GITHUB_TOKEN", githubToken);
     setSecret("HAZITON_ADMIN_EMAIL", adminEmail);
     setSecret("HAZITON_ADMIN_PASSWORD_HASH", passwordHash);
     setSecret("HAZITON_SESSION_SECRET", sessionSecret);
-    setSecret("HAZITON_ADMIN_TOTP_SECRET", totpSecret);
 
-    console.log("\nAll 5 Firebase secrets are saved.");
-    console.log("Add this 2FA key to Google Authenticator or Authy (Base32) for /manage login:");
-    console.log(`\n  ${totpSecret}\n`);
+    console.log("\nAll 4 Firebase secrets are saved.");
   } finally {
     rl.close();
   }

@@ -18,8 +18,7 @@ export default async function ManagePage() {
   const session = readAdminSession(cookieStore.get(adminCookieName)?.value, hostname);
 
   if (!session) {
-    return <ManagerLogin demo={demoAdminAvailable(hostname)} configured={ownerLoginAvailable()}
-      requiresCode={Boolean(process.env.HAZITON_ADMIN_TOTP_SECRET)} />;
+    return <ManagerLogin demo={demoAdminAvailable(hostname)} configured={ownerLoginAvailable()} />;
   }
   return <Manager demo={session.demo} />;
 }
