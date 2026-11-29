@@ -40,7 +40,10 @@ export async function saveCatalogPhoto(bytes: Buffer) {
     if (existing.ok) return `${hatizonPhotoBase}${name}`;
   }
   if (response.status !== 201 && response.status !== 200) {
-    throw new Error(`Photo upload failed (GitHub ${response.status}).`);
+    const detail = await response.json().catch(() => null) as { message?: string } | null;
+    const reason = detail?.message ? `: ${detail.message}` : "";
+    console.error(`GitHub photo upload failed (${response.status})${reason}`);
+    throw new Error(`Photo upload failed (GitHub ${response.status}${reason}).`);
   }
   return `${hatizonPhotoBase}${name}`;
 }
