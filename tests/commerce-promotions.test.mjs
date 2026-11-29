@@ -91,10 +91,10 @@ test("discount updates require manager authentication and the same origin", asyn
   assert.equal((await PUT(valid)).status, 200);
 
   const previousOrigin = process.env.HAZITON_ORIGIN;
-  process.env.HAZITON_ORIGIN = "https://hatizon-38a30.web.app,https://hatizon-web--hatizon-38a30.asia-east1.hosted.app";
+  process.env.HAZITON_ORIGIN = "https://hatizon.com,https://www.hatizon.com,https://hatizon-web--hatizon-38a30.asia-east1.hosted.app";
   try {
-    const webApp = new Request(url, { method: "PUT", headers: { cookie, origin: "https://hatizon-38a30.web.app", "content-type": "application/json" }, body: JSON.stringify(baseline) });
-    assert.equal((await PUT(webApp)).status, 200);
+    const custom = new Request(url, { method: "PUT", headers: { cookie, origin: "https://hatizon.com", "content-type": "application/json" }, body: JSON.stringify(baseline) });
+    assert.equal((await PUT(custom)).status, 200);
     const hostedApp = new Request(url, { method: "PUT", headers: { cookie, origin: "https://hatizon-web--hatizon-38a30.asia-east1.hosted.app", "content-type": "application/json" }, body: JSON.stringify(baseline) });
     assert.equal((await PUT(hostedApp)).status, 200);
   } finally {

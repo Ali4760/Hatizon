@@ -12,12 +12,12 @@ env:
       - BUILD
       - RUNTIME
   - variable: HAZITON_ORIGIN
-    value: https://hatizon-38a30.web.app,https://hatizon-web--hatizon-38a30.asia-east1.hosted.app
+    value: https://hatizon.com,https://www.hatizon.com,https://hatizon-web--hatizon-38a30.asia-east1.hosted.app
     availability:
       - BUILD
       - RUNTIME
   - variable: HAZITON_PUBLIC_URL
-    value: https://hatizon-38a30.web.app
+    value: https://hatizon.com
     availability:
       - BUILD
       - RUNTIME

@@ -29,4 +29,4 @@ Without Firestore credentials, local development automatically uses an in-memory
    - `HAZITON_ADMIN_EMAIL`, `HAZITON_ADMIN_PASSWORD_HASH`, `HAZITON_SESSION_SECRET`, `HAZITON_ADMIN_TOTP_SECRET`
 3. Uncomment those secrets in `apphosting.yaml`.
 4. Seed the initial catalog (optional) with `npm run seed` after authenticating with Google Cloud ADC.
-5. Run `npm run typecheck`, `npm test`, and `npm run build` before deploying (`firebase deploy --only apphosting,hosting`).
+5. Run `npm run typecheck`, `npm test`, and `npm run build` before deploying (`firebase deploy --only apphosting`).
