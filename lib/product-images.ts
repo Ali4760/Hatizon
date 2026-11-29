@@ -20,8 +20,16 @@ export function markazImageUrl(value: unknown): string | null {
   } catch { return null; }
 }
 
+// Photos uploaded in the manager panel are stored in the Hatizon-images GitHub repo and served through jsDelivr.
+export const hatizonPhotoBase = "https://cdn.jsdelivr.net/gh/Ali4760/Hatizon-images@main/";
+
+export function hatizonPhotoUrl(value: unknown): string | null {
+  if (typeof value !== "string" || !value.startsWith(hatizonPhotoBase)) return null;
+  return /^[a-f0-9]{64}\.webp$/.test(value.slice(hatizonPhotoBase.length)) ? value : null;
+}
+
 export function catalogImageUrl(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  if (/^\/products\/[a-z0-9_-]+\.(?:avif|webp|png|jpe?g)$/i.test(value) || /^\/media\/[a-f0-9]{64}\.webp$/.test(value)) return value;
-  return markazImageUrl(value);
+  if (/^\/products\/[a-z0-9_-]+\.(?:avif|webp|png|jpe?g)$/i.test(value)) return value;
+  return hatizonPhotoUrl(value) ?? markazImageUrl(value);
 }

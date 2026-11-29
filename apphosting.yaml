@@ -2,20 +2,42 @@ runConfig:
   cpu: 1
   memoryMiB: 1024
   minInstances: 0
-  maxInstances: 3
+  maxInstances: 2
   concurrency: 80
 
 env:
-  - variable: HAZITON_LOCAL_PREVIEW
-    value: "1"
+  - variable: NEXT_PUBLIC_WHATSAPP_NUMBER
+    value: "923488298302"
     availability:
       - BUILD
       - RUNTIME
-  - variable: HAZITON_DATA_DIR
-    value: /tmp/haziton/store
+  - variable: HAZITON_ORIGIN
+    value: https://hatizon-38a30.web.app,https://hatizon-web--hatizon-38a30.asia-east1.hosted.app
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: HAZITON_PUBLIC_URL
+    value: https://hatizon-38a30.web.app
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: GITHUB_TOKEN
+    secret: GITHUB_TOKEN
     availability:
       - RUNTIME
-  - variable: HAZITON_MEDIA_DIR
-    value: /tmp/haziton/media
+  - variable: HAZITON_ADMIN_EMAIL
+    secret: HAZITON_ADMIN_EMAIL
+    availability:
+      - RUNTIME
+  - variable: HAZITON_ADMIN_PASSWORD_HASH
+    secret: HAZITON_ADMIN_PASSWORD_HASH
+    availability:
+      - RUNTIME
+  - variable: HAZITON_SESSION_SECRET
+    secret: HAZITON_SESSION_SECRET
+    availability:
+      - RUNTIME
+  - variable: HAZITON_ADMIN_TOTP_SECRET
+    secret: HAZITON_ADMIN_TOTP_SECRET
     availability:
       - RUNTIME

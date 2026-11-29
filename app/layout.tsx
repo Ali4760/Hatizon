@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   metadataBase: baseUrl ? new URL(baseUrl) : undefined,
-  title: { default: "Haziton | Gym & tech essentials", template: "%s | Haziton" },
-  description: "Shop supplements, lifting belts, gloves, headphones, smartwatches, charging accessories, and more at Haziton.",
+  title: { default: "Hatizon | Gym & tech essentials", template: "%s | Hatizon" },
+  description: "Shop supplements, lifting belts, gloves, headphones, smartwatches, charging accessories, and more at Hatizon.",
   robots: baseUrl ? undefined : { index: false, follow: false },
 };
 

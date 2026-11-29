@@ -3,11 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatPkr } from "@/lib/commerce";
 import { getDeliveryZones, getOtherCityDelivery, isLocalPreview } from "@/lib/delivery";
+import { defaultWhatsAppNumber, whatsAppChatUrl } from "@/lib/whatsapp";
 
 export const dynamic = "force-dynamic";
 
 const headings = {
-  contact: "Contact Haziton",
+  contact: "Contact Hatizon",
   delivery: "Delivery",
   returns: "Returns and warranty",
   privacy: "Privacy",
@@ -26,6 +27,7 @@ export default async function HelpTopic({ params }: Props) {
   if (!Object.hasOwn(headings, topic)) notFound();
   const title = headings[topic as keyof typeof headings];
   const email = process.env.HAZITON_SUPPORT_EMAIL;
+  const chatUrl = whatsAppChatUrl(process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || defaultWhatsAppNumber);
   const zones = topic === "delivery" ? Object.entries(getDeliveryZones()) : [];
   const otherCity = topic === "delivery" ? getOtherCityDelivery() : undefined;
   return (
@@ -34,30 +36,30 @@ export default async function HelpTopic({ params }: Props) {
       <article>
         <h1 className="display-title">{title}</h1>
         {topic === "contact" && <>
-          {email ? <p>Email <a href={`mailto:${email}`}>{email}</a> with your order reference and what you need help with.</p> : <p>The store’s support address will be available when ordering opens.</p>}
-          <p>Keep card numbers, security codes, and wallet PINs private.</p>
-          <Link className="store-button store-button-primary" href="/track">Track an order</Link>
+          <p>Message Hatizon directly on WhatsApp for product questions, delivery charges, and order confirmation.</p>
+          {email && <p>Or email <a href={`mailto:${email}`}>{email}</a> with what you need help with.</p>}
+          <a className="store-button store-button-primary" href={chatUrl} target="_blank" rel="noopener noreferrer">Message on WhatsApp</a>
         </>}
         {topic === "delivery" && <>
-          <p>{isLocalPreview() ? "Delivery rates and arrival windows below are for preview orders. The live courier service and pricing are pending confirmation." : "Enter your city on a product page or at checkout to see the delivery cost and estimated arrival."}</p>
-          {zones.length || otherCity ? <ul className="support-cities">
+          <p>{isLocalPreview() ? "Delivery rates and arrival windows below are for preview orders." : zones.length || otherCity ? "Enter your city on a product page or in your cart to estimate delivery." : "Delivery charges and arrival windows across Pakistan are confirmed on WhatsApp when you place your order."}</p>
+          {(zones.length > 0 || Boolean(otherCity)) && <ul className="support-cities">
             {zones.map(([city, zone]) => <li key={city}><strong>{city}</strong><span>{formatPkr(zone.price)} · {zone.estimate}</span></li>)}
             {otherCity && <li><strong>Other cities</strong><span>{formatPkr(otherCity.price)} · {otherCity.estimate}</span></li>}
-          </ul> : <p>Delivery areas are currently unavailable.</p>}
-          <Link className="store-button store-button-quiet" href="/track">Track an order</Link>
+          </ul>}
+          <a className="store-button store-button-quiet" href={chatUrl} target="_blank" rel="noopener noreferrer">Ask about delivery on WhatsApp</a>
         </>}
         {topic === "returns" && <>
-          <p>See the product page for model-specific warranty details. For an incorrect, damaged, or faulty item, keep the order reference and packaging and contact Haziton for return instructions.</p>
-          <p>Return windows, exclusions, and refund processing terms will be published before live ordering opens.</p>
+          <p>See the product page for model-specific warranty details. For an incorrect, damaged, or faulty item, keep the packaging and contact Hatizon on WhatsApp for return instructions.</p>
+          <p>Return windows and warranty coverage are confirmed with your order on WhatsApp.</p>
           <Link className="store-button store-button-quiet" href="/help/contact">Contact</Link>
         </>}
         {topic === "privacy" && <>
-          <p>The storefront saves cart items in this browser. Checkout requests contact and delivery information to create an order, arrange fulfillment, and help with support. In the preview, use fictional contact information.</p>
-          <p>Haziton’s full privacy policy, including data retention and third-party services, will be published before live ordering opens.</p>
+          <p>The storefront saves your cart items in this browser only. When you tap Order on WhatsApp, your browser opens WhatsApp with your selected items and any delivery details you entered.</p>
+          <p>Hatizon does not store customer payment details on this website.</p>
         </>}
         {topic === "terms" && <>
-          <p>This is a storefront preview. Sample products, delivery estimates, and simulated payment options are for testing. Please use fictional checkout information.</p>
-          <p>Final seller details, purchase terms, and warranty policies will be published before live ordering opens.</p>
+          <p>Catalog prices are shown in PKR. Product availability, delivery charges, and payment method are confirmed with you on WhatsApp before dispatch.</p>
+          <p>See each product page for model-specific warranty summaries.</p>
         </>}
       </article>
     </main>

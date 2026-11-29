@@ -1,40 +1,37 @@
 import test, { before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import { PGlite } from "@electric-sql/pglite";
-import { databaseSchema } from "../lib/db.ts";
-import { saveProduct, getAdminProduct, listProducts, listPublishedCategories } from "../lib/store.ts";
-import { quoteCart, placeOrder } from "../lib/order-store.ts";
+import { saveProduct, getAdminProduct, listProducts, listPublishedCategories, publishProducts } from "../lib/store.ts";
+import { quoteCart } from "../lib/quote.ts";
 import { savePromotionSettings } from "../lib/promotions.ts";
 import { createAdminSession } from "../lib/admin-auth.ts";
 import { GET, PUT } from "../app/api/admin/promotions/route.ts";
 import { parseSupplierUpload } from "../lib/supplier-import.ts";
+import { buildWhatsAppMessage, buildWhatsAppUrl, defaultWhatsAppNumber } from "../lib/whatsapp.ts";
 
-let memory;
 let earbuds, cable, protein;
 const baseline = { siteDiscountPercent: 5, categoryDiscounts: { Audio: 20, "Gym & Supplements": 15 } };
+
 before(async () => {
-  delete process.env.DATABASE_URL;
   process.env.NODE_ENV = "development";
+  process.env.HAZITON_CATALOG = "memory";
   process.env.HAZITON_DEMO_ADMIN = "1";
-  process.env.HAZITON_DEMO_PAYMENTS = "1";
   process.env.HAZITON_DELIVERY_ZONES = JSON.stringify({ Karachi: { price: 18000, estimate: "1–2 days" } });
   delete process.env.HAZITON_OTHER_CITY_DELIVERY;
-  memory = await PGlite.create();
-  await memory.exec(databaseSchema);
-  const adapter = (sql) => ({ query: (text, values) => sql.query(text, values), exec: (text) => sql.exec(text) });
-  globalThis.hazitonDatabase = Promise.resolve({ ...adapter(memory), transaction: (run) => memory.transaction((tx) => run(adapter(tx))) });
-  await memory.query("INSERT INTO settings(name, value) VALUES ('tracking_secret', $1)", ["test-only-tracking-secret"]);
-  const product = (name, category, price, fields = {}) => ({ name, slug: name.toLowerCase().replaceAll(" ", "-"), category,
+  delete globalThis.hazitonCatalog;
+
+  const product = (name, category, price, fields = {}) => ({
+    name, slug: `test-${name.toLowerCase().replaceAll(" ", "-")}`, category,
     description: name, warranty: "Test warranty", status: "published", images: ["/products/earbuds.webp"], specs: {}, searchKeywords: [],
-    variants: [{ sku: name.replaceAll(" ", "-").toUpperCase(), name: "Standard", price, stock: 10 }], ...fields });
-  earbuds = await saveProduct(product("Test Earbuds", "Audio", 100000, { freeDelivery: true, discountPercent: 10, searchKeywords: ["handsfree"] }));
-  cable = await saveProduct(product("Test Cable", "Cables & Charging", 20000));
-  protein = await saveProduct(product("Test Protein", "Protein", 50000, { freeDelivery: true }));
+    variants: [{ sku: `TEST-${name.replaceAll(" ", "-").toUpperCase()}`, name: "Standard", price, stock: 10 }], ...fields,
+  });
+  earbuds = await saveProduct(product("Earbuds", "Audio", 100000, { freeDelivery: true, discountPercent: 10, searchKeywords: ["handsfree"] }));
+  cable = await saveProduct(product("Cable", "Cables & Charging", 20000));
+  protein = await saveProduct(product("Protein", "Protein", 50000, { freeDelivery: true }));
   await saveProduct(product("Travel Case", "Travel Accessories", 10000));
 });
+
 beforeEach(async () => { await savePromotionSettings(baseline); });
-after(async () => { delete globalThis.hazitonDatabase; await memory?.close(); });
+after(() => { delete globalThis.hazitonCatalog; });
 
 test("storefront sale prices match server quotes while manager prices stay regular", async () => {
   const publicProduct = (await listProducts()).find(({ id }) => id === earbuds.id);
@@ -43,6 +40,7 @@ test("storefront sale prices match server quotes while manager prices stay regul
   assert.equal(publicProduct.variants[0].originalPrice, 100000);
   assert.equal(adminProduct.variants[0].price, 100000);
   assert.equal(adminProduct.searchKeywords[0], "handsfree");
+
   const quote = await quoteCart({ items: [{ sku: earbuds.variants[0].sku, quantity: 1 }], city: "Karachi" });
   assert.equal(quote.items[0].unitPrice, publicProduct.variants[0].price);
   assert.equal(quote.subtotal, 100000);
@@ -51,16 +49,23 @@ test("storefront sale prices match server quotes while manager prices stay regul
   assert.equal(quote.total, 80000);
 });
 
-test("mixed carts retain delivery charges and all-free carts waive them", async () => {
+test("mixed carts retain delivery charges, all-free carts waive them, and unconfigured cities stay orderable on WhatsApp", async () => {
   const mixed = await quoteCart({ items: [{ sku: earbuds.variants[0].sku, quantity: 1 }, { sku: cable.variants[0].sku, quantity: 1 }], city: "Karachi" });
   assert.equal(mixed.subtotal, 120000);
   assert.equal(mixed.discount, 21000);
   assert.equal(mixed.shipping, 18000);
   assert.equal(mixed.total, 117000);
+
   const free = await quoteCart({ items: [{ sku: earbuds.variants[0].sku, quantity: 1 }, { sku: protein.variants[0].sku, quantity: 1 }], city: "Karachi" });
   assert.equal(free.total, 122500);
   assert.equal(free.shipping, 0);
-  await assert.rejects(quoteCart({ items: [{ sku: earbuds.variants[0].sku, quantity: 1 }], city: "Unserved city" }), /Delivery is unavailable/);
+
+  const unconfigured = await quoteCart({ items: [{ sku: cable.variants[0].sku, quantity: 1 }], city: "Quetta" });
+  assert.equal(unconfigured.city, null);
+  assert.equal(unconfigured.shipping, 0);
+  assert.equal(unconfigured.total, 19000);
+  assert.match(buildWhatsAppMessage(unconfigured, { city: "Quetta" }), /Delivery: To be confirmed/);
+  assert.match(buildWhatsAppMessage(unconfigured, { city: "Quetta" }), /City: Quetta/);
 });
 
 test("client-supplied prices, offers and free delivery cannot change the quote", async () => {
@@ -76,7 +81,7 @@ test("client-supplied prices, offers and free delivery cannot change the quote",
 test("discount updates require manager authentication and the same origin", async () => {
   const url = "http://127.0.0.1:3000/api/admin/promotions";
   assert.equal((await GET(new Request(url))).status, 401);
-  const cookie = `haziton_admin=${createAdminSession("local-demo@haziton.invalid", true)}`;
+  const cookie = `__session=${createAdminSession("local-demo@hatizon.invalid", true)}`;
   const crossSite = new Request(url, { method: "PUT", headers: { cookie, origin: "https://evil.example", "content-type": "application/json" }, body: JSON.stringify(baseline) });
   assert.equal((await PUT(crossSite)).status, 401);
   const invalid = new Request(url, { method: "PUT", headers: { cookie, origin: "http://127.0.0.1:3000", "content-type": "application/json" },
@@ -84,25 +89,54 @@ test("discount updates require manager authentication and the same origin", asyn
   assert.equal((await PUT(invalid)).status, 400);
   const valid = new Request(url, { method: "PUT", headers: { cookie, origin: "http://127.0.0.1:3000", "content-type": "application/json" }, body: JSON.stringify(baseline) });
   assert.equal((await PUT(valid)).status, 200);
+
+  const previousOrigin = process.env.HAZITON_ORIGIN;
+  process.env.HAZITON_ORIGIN = "https://hatizon-38a30.web.app,https://hatizon-web--hatizon-38a30.asia-east1.hosted.app";
+  try {
+    const webApp = new Request(url, { method: "PUT", headers: { cookie, origin: "https://hatizon-38a30.web.app", "content-type": "application/json" }, body: JSON.stringify(baseline) });
+    assert.equal((await PUT(webApp)).status, 200);
+    const hostedApp = new Request(url, { method: "PUT", headers: { cookie, origin: "https://hatizon-web--hatizon-38a30.asia-east1.hosted.app", "content-type": "application/json" }, body: JSON.stringify(baseline) });
+    assert.equal((await PUT(hostedApp)).status, 200);
+  } finally {
+    if (previousOrigin === undefined) delete process.env.HAZITON_ORIGIN;
+    else process.env.HAZITON_ORIGIN = previousOrigin;
+  }
 });
 
-test("published categories and imported search keywords are retained", async () => {
+test("published categories, imported search keywords, and batch draft publishing work together", async () => {
   assert.ok((await listPublishedCategories()).includes("Travel Accessories"));
   const csv = 'Handle,Title,Type,Tags,Variant SKU,Variant Price\nmkz-1,Wireless Earbuds,Audio,"Bluetooth, handsfree",MKZ-100001-1,2500';
   const result = await parseSupplierUpload("markaz.csv", Buffer.from(csv), "markaz");
   assert.equal(result.drafts[0].product.category, "Audio");
   assert.deepEqual(result.drafts[0].product.searchKeywords, ["Bluetooth", "handsfree"]);
+
+  const readyDraft = await saveProduct({
+    name: "Batch Draft Ready", slug: "batch-draft-ready", category: "Audio",
+    description: "Ready to publish", warranty: "6 months", status: "draft",
+    images: ["/products/earbuds.webp"], specs: {}, searchKeywords: [],
+    variants: [{ sku: "BATCH-READY-1", name: "Standard", price: 150000, stock: 5 }],
+  });
+  const incompleteDraft = await saveProduct({
+    name: "Batch Draft No Photo", slug: "batch-draft-no-photo", category: "Audio",
+    description: "Missing photo", warranty: "6 months", status: "draft",
+    images: [], specs: {}, searchKeywords: [],
+    variants: [{ sku: "BATCH-NOPHOTO-1", name: "Standard", price: 150000, stock: 5 }],
+  });
+  const batch = await publishProducts([readyDraft.id, incompleteDraft.id]);
+  assert.deepEqual(batch.published, ["Batch Draft Ready"]);
+  assert.equal(batch.failed.length, 1);
+  assert.equal((await getAdminProduct(readyDraft.id)).status, "published");
+  assert.equal((await getAdminProduct(incompleteDraft.id)).status, "draft");
 });
 
-test("checkout rejects a stale offer and charges the current server amount", async () => {
-  const items = [{ sku: cable.variants[0].sku, quantity: 1 }];
-  const old = await quoteCart({ items, city: "Karachi" });
-  await savePromotionSettings({ siteDiscountPercent: 50, categoryDiscounts: {} });
-  const customer = { name: "Test Buyer", email: "test@example.invalid", phone: "03001234567", city: "Karachi", address: "Test address" };
-  await assert.rejects(placeOrder({ items, customer, method: "card", quoteFingerprint: old.fingerprint, idempotencyKey: randomUUID() }), /quote changed/);
-  const current = await quoteCart({ items, city: "Karachi" });
-  const result = await placeOrder({ items, customer, method: "card", quoteFingerprint: current.fingerprint, idempotencyKey: randomUUID(), total: 1 });
-  assert.equal(result.order.quote.items[0].unitPrice, 10000);
-  assert.equal(result.order.quote.total, 28000);
-  assert.equal(result.order.demo, true);
+test("WhatsApp order link formats items, totals, and customer details for 923488298302", async () => {
+  const quote = await quoteCart({ items: [{ sku: cable.variants[0].sku, quantity: 2 }], city: "Karachi" });
+  const url = buildWhatsAppUrl(defaultWhatsAppNumber, quote, { name: "Ali", city: "Karachi", address: "Street 1" });
+  assert.ok(url.startsWith("https://wa.me/923488298302?text="));
+  const text = decodeURIComponent(url.split("?text=")[1]);
+  assert.match(text, /Hello Hatizon/);
+  assert.match(text, /Cable \(Standard\) x 2/);
+  assert.match(text, /Name: Ali/);
+  assert.match(text, /Address: Street 1/);
+  assert.match(text, /Total: Rs\. 560/);
 });

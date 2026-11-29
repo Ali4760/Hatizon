@@ -4,10 +4,13 @@ const config: NextConfig = {
   agentRules: false,
   devIndicators: false,
   poweredByHeader: false,
-  serverExternalPackages: ["@electric-sql/pglite", "pg", "exceljs"],
+  serverExternalPackages: ["exceljs", "firebase-admin"],
   outputFileTracingExcludes: { "/*": [".haziton/**/*", ".npm-cache/**/*", ".env*"] },
   images: { formats: ["image/avif", "image/webp"], minimumCacheTTL: 3600,
-    remotePatterns: [{ protocol: "https", hostname: "static.markaz.app", port: "", pathname: "/appContentImages/**", search: "" }],
+    remotePatterns: [
+      { protocol: "https", hostname: "static.markaz.app", port: "", pathname: "/appContentImages/**", search: "" },
+      { protocol: "https", hostname: "cdn.jsdelivr.net", port: "", pathname: "/gh/Ali4760/Hatizon-images@main/**", search: "" },
+    ],
   },
   async headers() {
     return [
@@ -21,7 +24,7 @@ const config: NextConfig = {
         ],
       },
       {
-        source: "/track/:path*",
+        source: "/manage/:path*",
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "Cache-Control", value: "private, no-store" },

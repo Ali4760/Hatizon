@@ -58,13 +58,13 @@ export function ImportPanel({ imported, addProduct, showCatalog }: {
     </section>
     <div className="hz-manager-card hz-import-card">
       <div className="hz-card-heading">
-        <div><h2>Import Markaz products</h2><p>Bring product details, photo links, variants, and your PKR selling prices into Haziton together. Photos load directly from Markaz.</p></div>
+        <div><h2>Import Markaz products</h2><p>Bring product details, photo links, variants, and your PKR selling prices into Hatizon together. Photos load directly from Markaz.</p></div>
         <a className="hz-btn" href="https://www.markaz.app/export-to-store" target="_blank" rel="noopener noreferrer"><ExternalLink size={17} aria-hidden="true" /> Open Markaz export</a>
       </div>
       <ol className="hz-markaz-steps"><li>Favourite products in Markaz, set your selling prices, and download an Excel or CSV export.</li>
         <li>Upload the file here, preview it, and create product drafts.</li>
         <li>Open each draft in Products, confirm its photos, availability, delivery, and warranty, then select Published and save.</li></ol>
-      <p className="hz-manager-notice">Markaz exports are snapshots. A pasted product link cannot fetch a new listing automatically. Re-export when prices or availability change; existing Haziton listings are preserved for review.</p>
+      <p className="hz-manager-notice">Markaz exports are snapshots. A pasted product link cannot fetch a new listing automatically. Re-export when prices or availability change; existing Hatizon listings are preserved for review.</p>
       <div className="hz-import-fields">
         <label className="hz-file-control"><FileSpreadsheet size={26} aria-hidden="true" />
           <span><strong>Catalog file</strong><small>CSV or XLSX up to 2 MB</small></span>
@@ -95,7 +95,7 @@ export function ImportPanel({ imported, addProduct, showCatalog }: {
         {preview.approvedImages} of {preview.imageCount} photo links can be displayed directly from Markaz. Product photos remain hosted by Markaz. Re-importing fills empty galleries on existing Markaz listings.
       </p>}
       <label className="hz-checkbox-label"><input type="checkbox" checked={permission} onChange={(event) => setPermission(event.target.checked)} />
-        Haziton has permission to use the supplier's product data and photos.</label>
+        Hatizon has permission to use the supplier's product data and photos.</label>
       <div className="hz-form-actions"><button className="hz-btn hz-primary" disabled={!permission || !preview.products.length || busy !== null}
         onClick={() => void submit("import")}>{busy === "import" ? "Creating drafts…" : "Create product drafts"}</button></div>
     </div>}

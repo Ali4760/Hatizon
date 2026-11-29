@@ -1,13 +1,8 @@
-import { getDeliveryZones } from "@/lib/delivery";
-import { getCheckoutModes, quoteCart } from "@/lib/order-store";
+import { quoteCart } from "@/lib/quote";
 import { checkOrigin, json, readJson, storeResponse } from "@/lib/store-http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-export function GET() {
-  return storeResponse(async () => json({ modes: getCheckoutModes(), cities: Object.keys(getDeliveryZones()) }));
-}
 
 export function POST(request: Request) {
   return storeResponse(async () => {

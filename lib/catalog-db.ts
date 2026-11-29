@@ -1,0 +1,128 @@
+import { fitnessSeedProducts } from "./fitness-products";
+import { seedProducts } from "./seed-products";
+import type { ProductInput, ProductStatus } from "./commerce";
+
+export interface StoredVariant {
+  id: string;
+  sku: string;
+  name: string;
+  price: number;
+  stock: number;
+  sourceSku?: string;
+}
+
+export interface StoredProduct {
+  id: string;
+  slug: string;
+  name: string;
+  category: string;
+  description: string;
+  images: string[];
+  specs: Record<string, string>;
+  warranty: string;
+  status: ProductStatus;
+  source?: string;
+  sourceId?: string;
+  sourceUrl?: string;
+  searchKeywords: string[];
+  discountPercent: number;
+  freeDelivery: boolean;
+  sortPosition: number;
+  createdAt: string;
+  updatedAt: string;
+  variants: StoredVariant[];
+}
+
+// The catalog is small, so each backend only needs to list, save, and keep a few settings.
+export interface CatalogBackend {
+  list(): Promise<StoredProduct[]>;
+  put(product: StoredProduct): Promise<void>;
+  getSetting(name: string): Promise<unknown | null>;
+  putSetting(name: string, value: unknown): Promise<void>;
+}
+
+function withoutUndefined<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+async function firestoreBackend(): Promise<CatalogBackend> {
+  const { getApps, initializeApp } = await import("firebase-admin/app");
+  const { getFirestore } = await import("firebase-admin/firestore");
+  // On Firebase App Hosting, credentials and the project come from the environment.
+  if (!getApps().length) {
+    initializeApp(process.env.FIREBASE_CONFIG || process.env.GOOGLE_CLOUD_PROJECT
+      ? undefined
+      : { projectId: process.env.GCLOUD_PROJECT || "hatizon-38a30" });
+  }
+  const firestore = getFirestore();
+  const products = firestore.collection("products");
+  const settings = firestore.collection("settings");
+  return {
+    async list() {
+      const snapshot = await products.get();
+      return snapshot.docs.map((doc) => doc.data() as StoredProduct)
+        .sort((left, right) => left.sortPosition - right.sortPosition || left.createdAt.localeCompare(right.createdAt));
+    },
+    async put(product) {
+      await products.doc(product.id).set(withoutUndefined(product));
+    },
+    async getSetting(name) {
+      const doc = await settings.doc(name).get();
+      return doc.exists ? (doc.data() as { value: unknown }).value : null;
+    },
+    async putSetting(name, value) {
+      await settings.doc(name).set({ value: withoutUndefined(value) });
+    },
+  };
+}
+
+function sampleProduct(input: ProductInput, sortPosition: number): StoredProduct {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(), slug: input.slug, name: input.name, category: input.category, description: input.description,
+    images: input.images, specs: input.specs, warranty: input.warranty, status: input.status,
+    searchKeywords: input.searchKeywords ?? [], discountPercent: input.discountPercent ?? 0,
+    freeDelivery: input.freeDelivery ?? false, sortPosition, createdAt: now, updatedAt: now,
+    variants: input.variants.map((variant) => ({
+      id: crypto.randomUUID(), sku: variant.sku, name: variant.name, price: variant.price, stock: variant.stock,
+    })),
+  };
+}
+
+// Used for local development and tests (HAZITON_CATALOG=memory). Nothing is saved between restarts.
+function memoryBackend(): CatalogBackend {
+  const rows = new Map<string, StoredProduct>();
+  const values = new Map<string, unknown>();
+  [...fitnessSeedProducts, ...seedProducts].forEach((input, index) => {
+    const product = sampleProduct(input, index);
+    rows.set(product.id, product);
+  });
+  return {
+    async list() {
+      return [...rows.values()].map((row) => structuredClone(row))
+        .sort((left, right) => left.sortPosition - right.sortPosition || left.createdAt.localeCompare(right.createdAt));
+    },
+    async put(product) { rows.set(product.id, structuredClone(product)); },
+    async getSetting(name) { return values.has(name) ? structuredClone(values.get(name)) : null; },
+    async putSetting(name, value) { values.set(name, structuredClone(value)); },
+  };
+}
+
+const shared = globalThis as typeof globalThis & { hazitonCatalog?: Promise<CatalogBackend> };
+
+function useMemoryBackend() {
+  if (process.env.HAZITON_CATALOG === "memory") return true;
+  return process.env.NODE_ENV !== "production"
+    && !process.env.FIRESTORE_EMULATOR_HOST
+    && !process.env.GOOGLE_APPLICATION_CREDENTIALS
+    && process.env.HAZITON_CATALOG !== "firestore";
+}
+
+export function catalogBackend() {
+  shared.hazitonCatalog ??= (useMemoryBackend() ? Promise.resolve(memoryBackend()) : firestoreBackend())
+    .catch((error) => {
+      delete shared.hazitonCatalog;
+      throw error;
+    });
+  return shared.hazitonCatalog;
+}

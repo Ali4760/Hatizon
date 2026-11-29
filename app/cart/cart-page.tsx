@@ -1,9 +1,10 @@
 "use client";
 
-import { LockKeyhole, Minus, Plus, Trash2, Truck } from "lucide-react";
+import { LockKeyhole, MessageCircle, Minus, Plus, Trash2, Truck } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { CartQuote } from "@/lib/commerce";
+import { buildWhatsAppUrl, defaultWhatsAppNumber } from "@/lib/whatsapp";
 import { CART_QUANTITY_LIMIT, useCart } from "@/components/cart-state";
 import { CheckoutBreadcrumb, CommerceNote, CommerceProductImage, EmptyCart, formatPrice, OrderTotals, readDeliveryCity, rememberDeliveryCity } from "@/components/cart-ui";
 
@@ -13,6 +14,8 @@ export function CartPage() {
   const { lines, count, ready, setQuantity, removeItem } = useCart();
   const [result, setResult] = useState<QuoteResult>();
   const [city, setCity] = useState("");
+  const [name, setName] = useState("");
+  const [address, setAddress] = useState("");
   const key = JSON.stringify({ items: lines.map(({ sku, quantity }) => ({ sku, quantity })), city: city.trim() || undefined });
   const hasItems = lines.length > 0;
 
@@ -106,12 +109,20 @@ export function CartPage() {
             <OrderTotals subtotal={quote?.subtotal ?? estimatedSubtotal} discount={quote?.discount} shipping={quote?.city ? quote.shipping : undefined} tax={quote?.city ? quote.tax : undefined} total={quote?.city ? quote.total : undefined} estimate />
             {changedPrice && <CommerceNote>Your cart reflects current product prices.</CommerceNote>}
             {currentResult?.error && <CommerceNote error>{currentResult.error} <button type="button" className="commerce-inline-button" onClick={() => window.location.reload()}>Refresh cart</button></CommerceNote>}
+            <div className="commerce-field">
+              <label htmlFor="cart-name">Your name (optional)</label>
+              <input id="cart-name" name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={120} />
+            </div>
+            <div className="commerce-field">
+              <label htmlFor="cart-address">Delivery address (optional)</label>
+              <textarea id="cart-address" name="address" autoComplete="street-address" rows={2} value={address} onChange={(event) => setAddress(event.target.value)} maxLength={350} />
+            </div>
             {quote ? (
-              <Link href="/checkout" className="commerce-button commerce-button-primary">Proceed to checkout</Link>
+              <a href={buildWhatsAppUrl(process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || defaultWhatsAppNumber, quote, { name, city, address })} target="_blank" rel="noopener noreferrer" className="commerce-button commerce-button-primary"><MessageCircle size={18} aria-hidden="true" /> Order on WhatsApp</a>
             ) : (
-              <button type="button" className="commerce-button commerce-button-primary" disabled>{currentResult?.error ? "Checkout unavailable" : "Checking availability…"}</button>
+              <button type="button" className="commerce-button commerce-button-primary" disabled>{currentResult?.error ? "Ordering unavailable" : "Checking availability…"}</button>
             )}
-            <p className="commerce-summary-footnote"><LockKeyhole size={15} aria-hidden="true" /> Server-verified pricing at checkout</p>
+            <p className="commerce-summary-footnote"><LockKeyhole size={15} aria-hidden="true" /> Prices are checked on our server. We confirm your order and delivery on WhatsApp.</p>
           </aside>
         </div>
       )}

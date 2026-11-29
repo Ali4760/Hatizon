@@ -13,8 +13,10 @@ const previewZones: Record<string, DeliveryZone> = {
 };
 
 export function isLocalPreview() {
-  return !process.env.DATABASE_URL
-    && (process.env.NODE_ENV !== "production" || process.env.HAZITON_LOCAL_PREVIEW === "1");
+  return process.env.HAZITON_CATALOG === "memory"
+    || process.env.HAZITON_LOCAL_PREVIEW === "1"
+    || (process.env.NODE_ENV !== "production" && !process.env.FIRESTORE_EMULATOR_HOST
+      && !process.env.GOOGLE_APPLICATION_CREDENTIALS && process.env.HAZITON_CATALOG !== "firestore");
 }
 
 function isDeliveryZone(zone: unknown): zone is DeliveryZone {

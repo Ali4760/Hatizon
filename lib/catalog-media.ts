@@ -1,19 +1,20 @@
 import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { get } from "node:https";
 import { isIP } from "node:net";
-import path from "node:path";
 import sharp from "sharp";
+import { hatizonPhotoBase } from "./product-images";
 
 export const maxImageBytes = 5 * 1024 * 1024;
 
-function mediaFolder() {
-  return path.resolve(/* turbopackIgnore: true */ process.env.HAZITON_MEDIA_DIR || ".haziton/media");
-}
+const photoRepo = "Ali4760/Hatizon-images";
 
+// Photos are converted to a small WebP, committed to the public Hatizon-images GitHub repo,
+// and served through the jsDelivr CDN. The file name is the image hash, so each photo has one stable URL.
 export async function saveCatalogPhoto(bytes: Buffer) {
   if (!bytes.length || bytes.length > maxImageBytes) throw new Error("Use an image under 5 MB.");
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) throw new Error("Photo uploads are not set up. Add the GITHUB_TOKEN secret.");
   const source = sharp(bytes, { failOn: "warning", limitInputPixels: 20_000_000 });
   const metadata = await source.metadata();
   if (!metadata.format || !["jpeg", "png", "webp", "avif", "heif"].includes(metadata.format) ||
@@ -21,26 +22,28 @@ export async function saveCatalogPhoto(bytes: Buffer) {
   const image = await source.rotate().resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true })
     .webp({ quality: 82 }).toBuffer();
   const name = `${createHash("sha256").update(image).digest("hex")}.webp`;
-  const folder = mediaFolder();
-  await mkdir(folder, { recursive: true });
-  try {
-    await writeFile(path.join(folder, name), image, { flag: "wx" });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-  }
-  return `/media/${name}`;
-}
 
-export async function loadCatalogPhoto(name: string) {
-  if (!/^[a-f0-9]{64}\.webp$/.test(name)) return null;
-  try {
-    return await readFile(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ mediaFolder(), name));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
+  const headers = {
+    Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json",
+    "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "hatizon-store",
+  };
+  const endpoint = `https://api.github.com/repos/${photoRepo}/contents/${name}`;
+  const response = await fetch(endpoint, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify({ message: `Add product photo ${name.slice(0, 12)}`, content: image.toString("base64"), branch: "main" }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  // GitHub returns 422 if this exact content-addressed filename already exists on main; verify it's present.
+  if (response.status === 422) {
+    const existing = await fetch(`${endpoint}?ref=main`, { headers, signal: AbortSignal.timeout(10_000) });
+    if (existing.ok) return `${hatizonPhotoBase}${name}`;
   }
+  if (response.status !== 201 && response.status !== 200) {
+    throw new Error(`Photo upload failed (GitHub ${response.status}).`);
+  }
+  return `${hatizonPhotoBase}${name}`;
 }
-
 function publicV4(address: string) {
   if (isIP(address) !== 4) return false;
   const [a, b, c] = address.split(".").map(Number);

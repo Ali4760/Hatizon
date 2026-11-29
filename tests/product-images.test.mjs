@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { catalogImageUrl, markazImageUrl } from "../lib/product-images.ts";
+import { catalogImageUrl, hatizonPhotoBase, hatizonPhotoUrl, markazImageUrl } from "../lib/product-images.ts";
 
 const source = "https://static.markaz.app/appContentImages/858568692126/MainImageimage_1.webp";
 const exported = `https://www.markaz.app/api/export/image/MainImageimage_1.webp?src=${encodeURIComponent(source)}`;
@@ -45,11 +45,19 @@ test("the export wrapper only unwraps a single approved Markaz image", () => {
   ]) assert.equal(markazImageUrl(value), null, value);
 });
 
-test("local catalog photos remain valid without allowing other local paths", () => {
-  const uploaded = `/media/${"a".repeat(64)}.webp`;
+test("Hatizon CDN and local catalog photos remain valid without allowing arbitrary paths", () => {
+  const uploaded = `${hatizonPhotoBase}${"a".repeat(64)}.webp`;
+  assert.equal(hatizonPhotoUrl(uploaded), uploaded);
   assert.equal(catalogImageUrl(uploaded), uploaded);
   assert.equal(catalogImageUrl("/products/protein.webp"), "/products/protein.webp");
-  for (const value of ["/api/admin/products", "/products/../secret.jpg", "//evil.example/photo.jpg", "\\\\server\\photo.jpg", "/products/photo.webp?url=https://evil.example"]) {
+  for (const value of [
+    `${hatizonPhotoBase}not-a-hash.webp`,
+    `${hatizonPhotoBase}${"a".repeat(64)}.png`,
+    `${hatizonPhotoBase}${"a".repeat(64)}.webp?v=1`,
+    "https://cdn.jsdelivr.net/gh/someone/else@main/" + "a".repeat(64) + ".webp",
+    `/media/${"a".repeat(64)}.webp`,
+    "/api/admin/products", "/products/../secret.jpg", "//evil.example/photo.jpg", "\\\\server\\photo.jpg", "/products/photo.webp?url=https://evil.example",
+  ]) {
     assert.equal(catalogImageUrl(value), null, value);
   }
 });

@@ -4,7 +4,7 @@ import type { ProductInput } from "./commerce";
 export const fitnessSeedProducts: ProductInput[] = [
   {
     slug: "whey-protein", name: "Whey Protein", category: "Protein",
-    description: "A sample whey protein listing for the Haziton catalog. Ingredients, allergens, nutrition, and product directions will be supplied from the verified manufacturer label before sale.",
+    description: "A sample whey protein listing for the Hatizon catalog. Ingredients, allergens, nutrition, and product directions will be supplied from the verified manufacturer label before sale.",
     images: ["/products/protein.webp"], specs: { "Product type": "Protein powder", "Pack size": "1 kg sample pack", "Label information": "Pending supplier verification" },
     warranty: "See returns policy for supplement return conditions", status: "published",
     variants: [{ sku: "HZ-WHEY-1KG", name: "Sample pack", price: 949900, stock: 20 }],

@@ -13,7 +13,7 @@ export async function storeResponse(run: () => Promise<Response>) {
     return await run();
   } catch (error) {
     if (error instanceof StoreError) return json({ error: error.message, quote: error.quote }, error.status);
-    console.error("A Haziton commerce request failed");
+    console.error("A Hatizon commerce request failed");
     return json({ error: "The store could not complete this request. Please try again" }, 500);
   }
 }
@@ -25,9 +25,10 @@ export function checkOrigin(request: Request) {
   const loopback = new Set(["127.0.0.1", "localhost", "[::1]"]);
   const previewAlias = isLocalPreview() && source && loopback.has(source.hostname) && loopback.has(target.hostname)
     && source.protocol === target.protocol && source.port === target.port;
-  const trustedOrigin = origin === target.origin || origin === process.env.HAZITON_ORIGIN || previewAlias;
+  const allowedOrigins = (process.env.HAZITON_ORIGIN || "").split(",").map((entry) => entry.trim()).filter(Boolean);
+  const trustedOrigin = origin === target.origin || (origin !== null && allowedOrigins.includes(origin)) || previewAlias;
   if ((origin && !trustedOrigin) || request.headers.get("sec-fetch-site") === "cross-site") {
-    throw new StoreError("This action must be submitted from Haziton", 403);
+    throw new StoreError("This action must be submitted from Hatizon", 403);
   }
 }
 

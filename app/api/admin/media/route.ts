@@ -18,7 +18,9 @@ export async function POST(request: Request) {
     }
     const url = await saveCatalogPhoto(Buffer.from(await photo.arrayBuffer()));
     return NextResponse.json({ url }, { status: 201 });
-  } catch {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message.startsWith("Photo upload")) return NextResponse.json({ error: message }, { status: 502 });
     return NextResponse.json({ error: "Use a valid still JPEG, PNG, WebP, or AVIF photo under 5 MB." }, { status: 400 });
   }
 }

@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
-export const adminCookieName = "haziton_admin";
+export const adminCookieName = "__session";
 export const adminSessionSeconds = 60 * 60 * 4;
 
 const deriveKey = promisify(scrypt);
@@ -74,27 +74,44 @@ export function readAdminSession(value: string | undefined, hostname: string): A
   }
 }
 
+function configuredOrigins() {
+  return (process.env.HAZITON_ORIGIN || "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .flatMap((entry) => {
+      try { return [new URL(entry).origin]; } catch { return []; }
+    });
+}
+
 export function sameAdminOrigin(request: Request) {
   const origin = request.headers.get("origin");
   if (!origin) return false;
   try {
-    const expected = requestOrigin(request);
-    return new URL(origin).origin === expected && request.headers.get("sec-fetch-site") !== "cross-site";
+    const parsed = new URL(origin).origin;
+    const allowed = configuredOrigins();
+    const matchesHost = allowed.length ? allowed.includes(parsed) : parsed === requestOrigin(request);
+    return matchesHost && request.headers.get("sec-fetch-site") !== "cross-site";
   } catch {
     return false;
   }
 }
 
 function requestOrigin(request: Request) {
-  if (process.env.HAZITON_ORIGIN) return new URL(process.env.HAZITON_ORIGIN).origin;
+  const allowed = configuredOrigins();
+  if (allowed.length) return allowed[0];
   const url = new URL(request.url);
-  const host = request.headers.get("host");
+  const host = request.headers.get("x-forwarded-host")?.split(",")[0].trim() || request.headers.get("host");
   if (host && /^[\da-z.:[\]-]+$/i.test(host)) url.host = host;
   return url.origin;
 }
 
 export function adminHostname(request: Request) {
-  return new URL(requestOrigin(request)).hostname;
+  const host = request.headers.get("x-forwarded-host")?.split(",")[0].trim() || request.headers.get("host");
+  if (host && /^[\da-z.:[\]-]+$/i.test(host)) {
+    return new URL(`https://${host}`).hostname;
+  }
+  return new URL(request.url).hostname;
 }
 
 export async function requireAdmin(request: Request) {
@@ -149,7 +166,7 @@ export async function authenticateAdmin(input: unknown, hostname: string) {
   const credentials = input as Record<string, unknown>;
   if (credentials.demo === true) {
     if (!demoAdminAvailable(hostname)) return { status: 403 as const };
-    return { status: 200 as const, token: createAdminSession("local-demo@haziton.invalid", true) };
+    return { status: 200 as const, token: createAdminSession("local-demo@hatizon.invalid", true) };
   }
   if (!ownerLoginAvailable()) return { status: 503 as const };
   if (typeof credentials.email !== "string" || typeof credentials.password !== "string" ||

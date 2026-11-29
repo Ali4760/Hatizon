@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     });
   }
   if (form?.get("permission") !== "yes") {
-    return NextResponse.json({ error: "Confirm that Haziton has permission to use this supplier data." }, { status: 400 });
+    return NextResponse.json({ error: "Confirm that Hatizon has permission to use this supplier data." }, { status: 400 });
   }
   const images = new Map<string, string>();
   if (directImages) for (const url of approvedUrls) images.set(url, markazImageUrl(url)!);

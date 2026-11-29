@@ -102,6 +102,8 @@
 .hz-status-good { color: #18633d; background: #e5f4ec; }
 .hz-status-wait { color: #80501b; background: #fff2da; }
 .hz-status-neutral { color: #584e6c; background: #f0edf4; }
+.hz-catalog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.hz-check-col { width: 38px; text-align: center; }
 .hz-catalog-search { margin-top: 16px; display: grid; grid-template-columns: minmax(160px, 360px) repeat(2, minmax(110px, 160px)); max-width: 100%; gap: 11px; }
 .hz-manager .hz-search-field { display: flex; gap: 4px; align-items: center; background: #fff; border: 1px solid var(--hz-line); border-radius: 8px; padding-left: 10px; color: var(--hz-muted); }
 .hz-manager .hz-search-field input { border: 0; min-height: 40px; padding-left: 4px; }

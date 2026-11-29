@@ -131,7 +131,7 @@ export function ProductEditor({ product, categories = shopCategories, close, sav
           <p>Delivery is free when every item in the cart has free delivery. Mixed carts use the normal delivery charge for the other items.</p>
         </div>
         <div className="hz-product-section">
-          <div className="hz-card-heading"><div><h3>Photos</h3><p>The first photo appears on catalog cards.</p></div>
+          <div className="hz-card-heading"><div><h3>Photos</h3><p>The first photo appears on catalog cards. Uploaded photos save to Hatizon’s image repo automatically.</p></div>
             <button type="button" className="hz-btn" disabled={!canAddPhotos || uploading} onClick={() => fileInput.current?.click()}>
               <ImagePlus size={18} aria-hidden="true" />{uploading ? "Uploading…" : "Upload photos"}
             </button>
@@ -145,7 +145,7 @@ export function ProductEditor({ product, categories = shopCategories, close, sav
           ))}</div>}
         </div>
         <div className="hz-product-section">
-          <div className="hz-card-heading"><div><h3>Variants and stock</h3><p>{model.source === "markaz" ? "Confirm current Markaz availability, then set the PKR selling price and quantity you can fulfill for each SKU." : "Set a selling price and physical quantity for each SKU."}</p></div>
+          <div className="hz-card-heading"><div><h3>Variants and stock</h3><p>{model.source === "markaz" ? "Confirm current Markaz availability, then set the PKR selling price and available quantity (set 0 to mark sold out)." : "Set a selling price and available quantity for each SKU (set 0 to mark sold out)."}</p></div>
             <button type="button" className="hz-btn" disabled={model.variants.length >= 40} onClick={() => update("variants", [...model.variants, { name: "", sku: "", rupees: "", stock: 0 }])}>
               <Plus size={18} aria-hidden="true" /> Add variant
             </button>

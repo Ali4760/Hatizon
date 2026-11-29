@@ -41,7 +41,7 @@ export function ManagerLogin({ demo, configured, requiresCode }: {
       <section className="hz-login-panel">
         <div className="hz-login-icon"><LockKeyhole size={25} /></div>
         <h1>Store manager</h1>
-        <p>Manage your catalog, orders, and payment reviews.</p>
+        <p>Manage your catalog, photos, and store discounts.</p>
         {configured && <form onSubmit={submit} className="hz-login-form">
           <label>Email<input type="email" name="email" autoComplete="username" maxLength={254} required /></label>
           <label>Password<input type="password" name="password" autoComplete="current-password" maxLength={256} required /></label>

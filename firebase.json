@@ -13,5 +13,25 @@
       "firebase-debug.*.log",
       "functions"
     ]
+  },
+  "hosting": {
+    "public": "public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "run": {
+          "serviceId": "hatizon-web",
+          "region": "asia-east1"
+        }
+      }
+    ]
+  },
+  "firestore": {
+    "rules": "firestore.rules"
   }
 }

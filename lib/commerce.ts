@@ -68,41 +68,6 @@ export interface CartQuote {
   discount?: number;
 }
 
-export type PaymentMethod = "card" | "easypaisa" | "jazzcash";
-export type PaymentStatus = "pending" | "paid" | "failed" | "expired";
-export type OrderStatus = "pending" | "confirmed" | "cancelled";
-export type ShipmentStatus = "unfulfilled" | "packing" | "shipped" | "delivered" | "returned";
-
-export interface OrderCustomer {
-  name: string;
-  phone: string;
-  email: string;
-  city: string;
-  address: string;
-  postalCode?: string;
-}
-
-export interface PublicOrder {
-  reference: string;
-  status: OrderStatus;
-  paymentStatus: PaymentStatus;
-  shipmentStatus: ShipmentStatus;
-  paymentMethod: PaymentMethod;
-  quote: CartQuote;
-  createdAt: string;
-  trackingNumber?: string;
-  courier?: string;
-  demo: boolean;
-}
-
-export interface AdminOrder extends PublicOrder {
-  id: string;
-  customer: OrderCustomer;
-  providerReference?: string;
-  paymentAttempts: number;
-  settlementStatus: "not_applicable" | "unreconciled";
-}
-
 export function formatPkr(minorUnits: number) {
   const rupees = new Intl.NumberFormat("en-PK", {
     minimumFractionDigits: Number.isInteger(minorUnits / 100) ? 0 : 2,

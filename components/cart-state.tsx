@@ -168,11 +168,13 @@ type AddToCartButtonProps = {
 
 export function BuyNowButton({ item, disabled, className, quantity = 1 }: AddToCartButtonProps) {
   const router = useRouter();
+  const { addItem, lines, ready } = useCart();
   const [opening, startOpening] = useTransition();
-  return <button type="button" className={className || "store-button store-button-primary"} disabled={disabled || opening}
+  return <button type="button" className={className || "store-button store-button-primary"} disabled={disabled || opening || !ready}
     aria-label={`Buy now: ${item.name}`} onClick={() => {
-      startOpening(() => router.push(`/checkout?buy=${encodeURIComponent(item.sku)}&qty=${quantity}`));
-    }}>{opening ? "Opening checkout…" : "Buy now"}</button>;
+      if (!lines.some((line) => line.sku === item.sku)) addItem(item, quantity);
+      startOpening(() => router.push("/cart"));
+    }}>{opening ? "Opening cart…" : "Buy now"}</button>;
 }
 
 export function AddToCartButton({ item, disabled, className, quantity = 1, iconOnly, children }: AddToCartButtonProps) {

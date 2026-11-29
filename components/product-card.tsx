@@ -31,7 +31,7 @@ export function ProductCard({ product, preload = false }: { product: Product; pr
         {product.freeDelivery && <p className="product-free-delivery">Free delivery</p>}
         {variant && product.variants.length === 1 && <div className="product-card-buttons">
           <AddToCartButton disabled={!sellable.length} item={{ sku: variant.sku, name: product.name, image, variant: variant.name, unitPrice: variant.price }} className="store-button store-button-quiet product-card-add" />
-          <BuyNowButton disabled={!sellable.length} item={{ sku: variant.sku, name: product.name, image, unitPrice: variant.price }} />
+          <BuyNowButton disabled={!sellable.length} item={{ sku: variant.sku, name: product.name, image, variant: variant.name, unitPrice: variant.price }} />
         </div>}
         {product.variants.length > 1 && <Link className="store-button store-button-quiet product-choose-options" href={target}>Choose options</Link>}
       </div>

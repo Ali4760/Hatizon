@@ -1,113 +1,55 @@
 import { randomUUID } from "node:crypto";
-import type { Product, ProductInput, ProductStatus, Variant } from "./commerce";
-import { db, type Sql } from "./db";
-import { releaseExpiredReservations } from "./order-store";
+import type { Product, ProductInput, ProductStatus } from "./commerce";
+import { invalidateCatalogCache, runCached } from "./catalog-cache";
+import { catalogBackend, type StoredProduct } from "./catalog-db";
 import { asRecord, isUuid, StoreError, textField, wholeNumber } from "./store-errors";
 import { catalogImageUrl } from "./product-images";
 import { categoryLabel, discountPercent, discountedPrice } from "./catalog-policy";
 import { getPromotionSettings } from "./promotions";
 
-interface ProductRow {
-  id: string;
-  slug: string;
-  name: string;
-  category: string;
-  description: string;
-  images: string[];
-  specs: Record<string, string>;
-  warranty: string;
-  status: ProductStatus;
-  source: string | null;
-  source_id: string | null;
-  source_url: string | null;
-  search_keywords: string[];
-  discount_percent: number;
-  free_delivery: boolean;
-}
+const readCatalog = async () => (await catalogBackend()).list();
+const cachedCatalog = () => runCached("catalog-products", readCatalog);
+const cachedPromotions = () => runCached("catalog-promotions", getPromotionSettings);
 
-interface VariantRow {
-  id: string;
-  product_id: string;
-  sku: string;
-  name: string;
-  price: number;
-  stock: number;
-  reserved: number;
-  source_sku: string | null;
-  archived: boolean;
-}
-
-async function readProducts(sql: Sql, scope: "public" | "admin", slug?: string, id?: string) {
-  const query = await sql.query<ProductRow>(`
-    SELECT id, slug, name, category, description, images, specs, warranty, status, source, source_id, source_url,
-      search_keywords, discount_percent, free_delivery
-    FROM products
-    WHERE ($1::boolean OR status = 'published') AND ($2::text IS NULL OR slug = $2)
-      AND ($3::uuid IS NULL OR id = $3)
-    ORDER BY sort_position, created_at, id`, [scope === "admin", slug ?? null, id ?? null]);
-  if (!query.rows.length) return [];
-
-  const result = await sql.query<VariantRow>(`
-    SELECT id, product_id, sku, name, price, stock, reserved, source_sku, archived
-    FROM variants WHERE product_id = ANY($1::uuid[]) AND NOT archived
-    ORDER BY sort_position, id`, [query.rows.map((row) => row.id)]);
-
-  const byProduct = new Map<string, Variant[]>();
-  for (const row of result.rows) {
-    const variants = byProduct.get(row.product_id) ?? [];
-    variants.push({
-      id: row.id, sku: row.sku, name: row.name, price: row.price,
-      stock: scope === "public" ? row.stock - row.reserved : row.stock,
-      ...(scope === "admin" && row.source_sku ? { sourceSku: row.source_sku } : {}),
-    });
-    byProduct.set(row.product_id, variants);
-  }
-
-  const promotions = scope === "public" ? await getPromotionSettings(sql) : null;
-  return query.rows.map((row): Product => ({
+function toProduct(row: StoredProduct, scope: "public" | "admin", promotions?: Awaited<ReturnType<typeof getPromotionSettings>>): Product {
+  const percent = promotions ? discountPercent({ category: row.category, discountPercent: row.discountPercent }, promotions) : 0;
+  return {
     id: row.id, slug: row.slug, name: row.name, category: row.category, description: row.description,
     images: row.images, specs: row.specs, warranty: row.warranty, status: row.status,
-    searchKeywords: row.search_keywords, discountPercent: row.discount_percent, freeDelivery: row.free_delivery,
-    variants: (byProduct.get(row.id) ?? []).map((variant) => {
-      if (!promotions) return variant;
-      const percent = discountPercent({ category: row.category, discountPercent: row.discount_percent }, promotions);
-      return percent ? { ...variant, originalPrice: variant.price, price: discountedPrice(variant.price, percent), discountPercent: percent } : variant;
-    }),
-    ...(scope === "admin" ? {
-      source: row.source ?? undefined, sourceId: row.source_id ?? undefined, sourceUrl: row.source_url ?? undefined,
-    } : {}),
-  }));
+    searchKeywords: row.searchKeywords, discountPercent: row.discountPercent, freeDelivery: row.freeDelivery,
+    variants: row.variants.map((variant) => ({
+      id: variant.id, sku: variant.sku, name: variant.name, price: variant.price, stock: variant.stock,
+      ...(scope === "admin" && variant.sourceSku ? { sourceSku: variant.sourceSku } : {}),
+      ...(percent ? { originalPrice: variant.price, price: discountedPrice(variant.price, percent), discountPercent: percent } : {}),
+    })),
+    ...(scope === "admin" ? { source: row.source, sourceId: row.sourceId, sourceUrl: row.sourceUrl } : {}),
+  };
+}
+
+async function publicProducts() {
+  const [rows, promotions] = await Promise.all([cachedCatalog(), cachedPromotions()]);
+  return rows.filter((row) => row.status === "published").map((row) => toProduct(row, "public", promotions));
 }
 
 export async function listProducts() {
-  await releaseExpiredReservations();
-  return readProducts(await db(), "public");
+  return publicProducts();
 }
 
 export async function getProduct(slug: string) {
-  await releaseExpiredReservations();
-  const [product] = await readProducts(await db(), "public", slug);
-  return product ?? null;
+  return (await publicProducts()).find((product) => product.slug === slug) ?? null;
 }
 
 export async function getProductBySku(sku: string) {
-  await releaseExpiredReservations();
-  const sql = await db();
-  const { rows } = await sql.query<{ id: string }>(`SELECT p.id FROM products p JOIN variants v ON v.product_id = p.id
-    WHERE v.sku = $1 AND NOT v.archived AND p.status = 'published' LIMIT 1`, [sku]);
-  if (!rows.length) return null;
-  const [product] = await readProducts(sql, "public", undefined, rows[0].id);
-  return product ?? null;
+  return (await publicProducts()).find((product) => product.variants.some((variant) => variant.sku === sku)) ?? null;
 }
 
 export async function listAdminProducts() {
-  return readProducts(await db(), "admin");
+  return (await (await catalogBackend()).list()).map((row) => toProduct(row, "admin"));
 }
 
 export async function listPublishedCategories() {
-  const { rows } = await (await db()).query<{ category: string }>("SELECT DISTINCT category FROM products WHERE status = 'published' ORDER BY category");
   const seen = new Set<string>();
-  return rows.map(({ category }) => categoryLabel(category)).filter((category) => {
+  return (await publicProducts()).map(({ category }) => categoryLabel(category)).sort().filter((category) => {
     const key = category.toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
@@ -117,16 +59,16 @@ export async function listPublishedCategories() {
 
 export async function getAdminProduct(id: string) {
   if (!isUuid(id)) throw new StoreError("Product not found", 404);
-  const [product] = await readProducts(await db(), "admin", undefined, id);
-  if (!product) throw new StoreError("Product not found", 404);
-  return product;
+  const row = (await (await catalogBackend()).list()).find((product) => product.id === id);
+  if (!row) throw new StoreError("Product not found", 404);
+  return toProduct(row, "admin");
 }
 
 const validStatus = new Set<ProductStatus>(["draft", "published", "archived"]);
 
 function assetPath(value: unknown) {
   const image = catalogImageUrl(textField(value, "Image URL", 2048));
-  if (!image) throw new StoreError("Use a Haziton photo or an approved Markaz image link");
+  if (!image) throw new StoreError("Use a Hatizon photo or an approved Markaz image link");
   return image;
 }
 
@@ -188,120 +130,115 @@ function validateProduct(input: unknown): ProductInput {
   };
 }
 
-async function writeProduct(sql: Sql, product: ProductInput, id?: string) {
-  const productId = id ?? randomUUID();
-  const common = [productId, product.slug, product.name, product.category, product.description,
-    JSON.stringify(product.images), JSON.stringify(product.specs), product.warranty, product.status,
-    product.source ?? null, product.sourceId ?? null, product.sourceUrl ?? null,
-    JSON.stringify(product.searchKeywords || []), product.discountPercent || 0, product.freeDelivery || false];
+function conflict(message = "A product already uses this URL slug, SKU, or supplier ID") {
+  return new StoreError(message, 409);
+}
 
-  if (id) {
-    const { rows } = await sql.query(`
-      UPDATE products SET slug = $2, name = $3, category = $4, description = $5, images = $6, specs = $7,
-        warranty = $8, status = $9, source = $10, source_id = $11, source_url = $12,
-        search_keywords = $13, discount_percent = $14, free_delivery = $15, updated_at = now()
-      WHERE id = $1 RETURNING id`, common);
-    if (!rows.length) throw new StoreError("Product not found", 404);
-  } else {
-    await sql.query(`
-      INSERT INTO products(id, slug, name, category, description, images, specs, warranty, status, source, source_id, source_url, search_keywords, discount_percent, free_delivery)
-      VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`, common);
-  }
+function buildStored(product: ProductInput, others: StoredProduct[], previous?: StoredProduct): StoredProduct {
+  if (others.some((row) => row.slug === product.slug)) throw conflict();
+  if (product.source && product.sourceId && others.some((row) => row.source === product.source && row.sourceId === product.sourceId)) throw conflict();
+  const takenSkus = new Set(others.flatMap((row) => row.variants.map((variant) => variant.sku)));
+  if (product.variants.some((variant) => takenSkus.has(variant.sku))) throw conflict();
 
-  const existing = (await sql.query<VariantRow>(
-    "SELECT id, product_id, sku, name, price, stock, reserved, source_sku, archived FROM variants WHERE product_id = $1 ORDER BY id FOR UPDATE",
-    [productId],
-  )).rows;
+  const existing = previous?.variants ?? [];
   const kept = new Set<string>();
-  const changes = [];
-  for (const [position, variant] of product.variants.entries()) {
-    const previous = variant.id ? existing.find((row) => row.id === variant.id) : existing.find((row) => row.sku === variant.sku);
-    if (variant.id && !previous) throw new StoreError("A variant does not belong to this product", 409);
-    const variantId = previous?.id ?? randomUUID();
-    if (kept.has(variantId)) throw new StoreError("A variant was submitted more than once");
-    kept.add(variantId);
-    if (previous && variant.stock < previous.reserved) throw new StoreError(`Stock for ${variant.sku} is below units committed to orders`, 409);
+  const variants = product.variants.map((variant) => {
+    const match = variant.id ? existing.find((row) => row.id === variant.id) : existing.find((row) => row.sku === variant.sku);
+    if (variant.id && !match) throw new StoreError("A variant does not belong to this product", 409);
+    const id = match?.id ?? randomUUID();
+    if (kept.has(id)) throw new StoreError("A variant was submitted more than once");
+    kept.add(id);
+    return { id, sku: variant.sku, name: variant.name, price: variant.price, stock: variant.stock, sourceSku: variant.sourceSku };
+  });
 
-    const fields = [variantId, productId, variant.sku, variant.name, variant.price, variant.stock, variant.sourceSku ?? null, position];
-    await sql.query(`
-      INSERT INTO variants(id, product_id, sku, name, price, stock, source_sku, sort_position)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-      ON CONFLICT (id) DO UPDATE SET sku=EXCLUDED.sku, name=EXCLUDED.name, price=EXCLUDED.price,
-        stock=EXCLUDED.stock, source_sku=EXCLUDED.source_sku, sort_position=EXCLUDED.sort_position, archived=false`, fields);
-
-    if (!previous || previous.price !== variant.price || previous.stock !== variant.stock) {
-      changes.push({ sku: variant.sku, price: variant.price, stock: variant.stock, before: previous && { price: previous.price, stock: previous.stock } });
-    }
-  }
-
-  const removed = existing.filter((variant) => !variant.archived && !kept.has(variant.id));
-  if (removed.length) {
-    if (removed.some((variant) => variant.reserved > 0)) throw new StoreError("A removed variant still has units committed to an order", 409);
-    await sql.query("UPDATE variants SET archived = true WHERE id = ANY($1::uuid[])", [removed.map((variant) => variant.id)]);
-  }
-
-  await sql.query("INSERT INTO audit_log(id, action, subject_id, summary) VALUES ($1, $2, $3, $4)",
-    [randomUUID(), id ? "product_updated" : "product_created", productId, JSON.stringify({ status: product.status,
-      category: product.category, discountPercent: product.discountPercent, freeDelivery: product.freeDelivery, changes })]);
-  return productId;
+  const now = new Date().toISOString();
+  return {
+    id: previous?.id ?? randomUUID(), slug: product.slug, name: product.name, category: product.category,
+    description: product.description, images: product.images, specs: product.specs, warranty: product.warranty,
+    status: product.status, source: product.source, sourceId: product.sourceId, sourceUrl: product.sourceUrl,
+    searchKeywords: product.searchKeywords ?? [], discountPercent: product.discountPercent ?? 0,
+    freeDelivery: product.freeDelivery ?? false, sortPosition: previous?.sortPosition ?? Date.now(),
+    createdAt: previous?.createdAt ?? now, updatedAt: now, variants,
+  };
 }
 
 export async function saveProduct(input: unknown, id?: string) {
   if (id && !isUuid(id)) throw new StoreError("Product not found", 404);
   const product = validateProduct(input);
-  const database = await db();
+  const backend = await catalogBackend();
+  const rows = await backend.list();
+  const previous = id ? rows.find((row) => row.id === id) : undefined;
+  if (id && !previous) throw new StoreError("Product not found", 404);
+  const stored = buildStored(product, rows.filter((row) => row.id !== id), previous);
+  await backend.put(stored);
+  await invalidateCatalogCache();
+  return toProduct(stored, "admin");
+}
 
-  try {
-    return await database.transaction(async (sql) => {
-      const productId = await writeProduct(sql, product, id);
-      const [saved] = await readProducts(sql, "admin", undefined, productId);
-      return saved;
-    });
-  } catch (error) {
-    if (typeof error === "object" && error && "code" in error && error.code === "23505") {
-      throw new StoreError("A product already uses this URL slug, SKU, or supplier ID", 409);
-    }
-    throw error;
+function asInput(row: StoredProduct, status: ProductStatus): ProductInput {
+  return {
+    slug: row.slug, name: row.name, category: row.category, description: row.description, images: row.images,
+    specs: row.specs, warranty: row.warranty, status, source: row.source, sourceId: row.sourceId, sourceUrl: row.sourceUrl,
+    searchKeywords: row.searchKeywords, discountPercent: row.discountPercent, freeDelivery: row.freeDelivery,
+    variants: row.variants,
+  };
+}
+
+// Publishes several finished drafts together. Products missing a required detail are reported and left as drafts.
+export async function publishProducts(ids: unknown) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > 50 || !ids.every((id) => typeof id === "string" && isUuid(id))) {
+    throw new StoreError("Choose between 1 and 50 products to publish");
   }
+  const backend = await catalogBackend();
+  const rows = await backend.list();
+  const published: string[] = [];
+  const failed: Array<{ name: string; error: string }> = [];
+  for (const id of new Set(ids as string[])) {
+    const row = rows.find((product) => product.id === id);
+    if (!row) { failed.push({ name: "Unknown product", error: "Product not found" }); continue; }
+    try {
+      const checked = validateProduct(asInput(row, "published"));
+      await backend.put(buildStored(checked, rows.filter((other) => other.id !== id), row));
+      published.push(row.name);
+    } catch (error) {
+      failed.push({ name: row.name, error: error instanceof StoreError ? error.message : "Could not publish this product" });
+    }
+  }
+  if (published.length) await invalidateCatalogCache();
+  return { published, failed };
 }
 
 export async function importProductDrafts(products: ProductInput[], options: { fillMissingImages?: boolean } = {}): Promise<{ created: number; skipped: number; imagesUpdated: number }> {
   if (products.length > 50) throw new StoreError("Import up to 50 products per file");
-  const database = await db();
+  const backend = await catalogBackend();
+  const rows = await backend.list();
   let created = 0;
   let skipped = 0;
   let imagesUpdated = 0;
   for (const entry of products) {
     const product = validateProduct({ ...entry, status: "draft" });
+    const existing = rows.find((row) => row.slug === product.slug ||
+      (product.source && product.sourceId && row.source === product.source && row.sourceId === product.sourceId));
+    if (existing) {
+      if (options.fillMissingImages && product.source === "markaz" && existing.source === product.source &&
+          existing.sourceId === product.sourceId && product.images.length && !existing.images.length) {
+        existing.images = product.images;
+        existing.updatedAt = new Date().toISOString();
+        await backend.put(existing);
+        imagesUpdated += 1;
+      } else skipped += 1;
+      continue;
+    }
     try {
-      const result = await database.transaction(async (sql) => {
-        const existing = await sql.query<{ id: string; source: string | null; source_id: string | null }>(`
-          SELECT id, source, source_id FROM products WHERE slug = $1 OR (source = $2 AND source_id = $3) LIMIT 1 FOR UPDATE`,
-        [product.slug, product.source ?? null, product.sourceId ?? null]);
-        if (existing.rows.length) {
-          const previous = existing.rows[0];
-          if (options.fillMissingImages && product.source === "markaz" && previous.source === product.source &&
-              previous.source_id === product.sourceId && product.images.length) {
-            const updated = await sql.query(`UPDATE products SET images = $2, updated_at = now()
-              WHERE id = $1 AND jsonb_array_length(images) = 0 RETURNING id`, [previous.id, JSON.stringify(product.images)]);
-            if (updated.rows.length) {
-              await sql.query("INSERT INTO audit_log(id, action, subject_id, summary) VALUES ($1, $2, $3, $4)",
-                [randomUUID(), "markaz_images_linked", previous.id, JSON.stringify({ imageCount: product.images.length })]);
-              return "images_updated";
-            }
-          }
-          return "skipped";
-        }
-        await writeProduct(sql, product);
-        return "created";
-      });
-      if (result === "created") created += 1;
-      else if (result === "images_updated") imagesUpdated += 1;
-      else skipped += 1;
+      const stored = buildStored(product, rows);
+      await backend.put(stored);
+      rows.push(stored);
+      created += 1;
     } catch (error) {
-      if (typeof error === "object" && error && "code" in error && error.code === "23505") skipped += 1;
+      if (error instanceof StoreError && error.status === 409) skipped += 1;
       else throw error;
     }
   }
+  if (created || imagesUpdated) await invalidateCatalogCache();
   return { created, skipped, imagesUpdated };
 }

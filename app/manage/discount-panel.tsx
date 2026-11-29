@@ -40,7 +40,7 @@ export function DiscountPanel({ categories, saved }: { categories: string[]; sav
       if (new Set(rules.map(({ category }) => category.trim().toLowerCase())).size !== rules.length) throw new Error("Choose each category once.");
       await managerApi("/api/admin/promotions", { method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ siteDiscountPercent: sitePercent, categoryDiscounts: Object.fromEntries(rules.map(({ category, percent }) => [category, percent])) }) });
-      setNotice("Discounts saved. New storefront prices and checkout quotes use these settings.");
+      setNotice("Discounts saved. Storefront prices and cart totals now use these settings.");
       saved();
     } catch (failure) { setError(errorText(failure)); }
     finally { setBusy(false); }

@@ -62,8 +62,8 @@ export function DeliveryEstimator({ zones, otherCity, freeDelivery = false }: { 
       {freeDelivery && <p className="product-free-delivery">Free delivery for this product. Carts with other products may have a delivery charge.</p>}
       {otherCity || Object.keys(zones).length ? <>
         <label>Delivery city<input name="city" autoComplete="address-level2" placeholder="Enter your city" value={city} onChange={(event) => { setCity(event.target.value); rememberDeliveryCity(event.target.value); }} maxLength={100} /></label>
-        <p aria-live="polite">{quote ? `${freeDelivery ? "Free delivery" : formatPkr(quote.price)} · ${quote.estimate}. Final quote at checkout.` : city.trim() ? "Delivery is unavailable for this city. Check the spelling or contact us." : "Enter your city to check delivery."}</p>
-      </> : <p>Delivery estimates are currently unavailable.</p>}
+        <p aria-live="polite">{quote ? `${freeDelivery ? "Free delivery" : formatPkr(quote.price)} · ${quote.estimate}. Confirm your order in your cart on WhatsApp.` : city.trim() ? "Delivery for this city is confirmed on WhatsApp when you order." : "Enter your city to check delivery."}</p>
+      </> : <p>Delivery charges and arrival windows are confirmed on WhatsApp when you order.</p>}
     </div>
   );
 }

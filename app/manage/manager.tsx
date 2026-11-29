@@ -1,14 +1,13 @@
 "use client";
 
-import { Boxes, CircleDollarSign, FileUp, LayoutDashboard, LogOut, Package, Plus, RefreshCw, Search, ShoppingBag, Store, Tags } from "lucide-react";
+import { Boxes, CheckCheck, FileUp, LayoutDashboard, LogOut, Package, Plus, RefreshCw, Search, Store, Tags } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { formatPkr, type AdminOrder, type Product } from "@/lib/commerce";
+import { formatPkr, type Product } from "@/lib/commerce";
 import { Brand } from "@/components/brand";
 import { ImportPanel } from "./import-panel";
 import { errorText, managerApi } from "./manager-api";
-import { OrderPanel, Status } from "./order-panel";
 import { ProductEditor } from "./product-editor";
 import { DiscountPanel } from "./discount-panel";
 import { shopCategories } from "@/lib/storefront";
@@ -18,17 +17,19 @@ const tabs = [
   { id: "products", label: "Products", icon: Boxes },
   { id: "import", label: "Import products", icon: FileUp },
   { id: "discounts", label: "Discounts", icon: Tags },
-  { id: "orders", label: "Orders", icon: ShoppingBag },
-  { id: "payments", label: "Payments", icon: CircleDollarSign },
 ] as const;
 
 type Tab = (typeof tabs)[number]["id"];
+
+function Status({ value }: { value: Product["status"] }) {
+  const tone = value === "published" ? "good" : value === "draft" ? "wait" : "neutral";
+  return <span className={`hz-status hz-status-${tone}`}>{value}</span>;
+}
 
 export function Manager({ demo }: { demo: boolean }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("overview");
   const [products, setProducts] = useState<Product[]>([]);
-  const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -39,11 +40,8 @@ export function Manager({ demo }: { demo: boolean }) {
     setLoading(true);
     setError("");
     try {
-      const [catalog, queue] = await Promise.all([
-        managerApi<{ products: Product[] }>("/api/admin/products"), managerApi<{ orders: AdminOrder[] }>("/api/admin/orders"),
-      ]);
+      const catalog = await managerApi<{ products: Product[] }>("/api/admin/products");
       setProducts(catalog.products);
-      setOrders(queue.orders);
     } catch (failure) {
       setError(errorText(failure));
     } finally {
@@ -55,6 +53,7 @@ export function Manager({ demo }: { demo: boolean }) {
   function navigate(next: Tab) {
     setTab(next);
     setNotice("");
+    setError("");
     setEditing(undefined);
   }
 
@@ -63,10 +62,6 @@ export function Manager({ demo }: { demo: boolean }) {
     setEditing(undefined);
     setNotice(`${product.name} saved.`);
     router.refresh();
-  }
-
-  function updateOrder(order: AdminOrder) {
-    setOrders((current) => current.map((item) => item.id === order.id ? order : item));
   }
 
   async function signOut() {
@@ -98,47 +93,64 @@ export function Manager({ demo }: { demo: boolean }) {
       </header>
       {error && <p className="hz-manager-error" role="alert">{error}</p>}
       {notice && <p className="hz-manager-notice" role="status">{notice}</p>}
-      {tab === "overview" && <Overview products={products} orders={orders} navigate={navigate} />}
+      {tab === "overview" && <Overview products={products} navigate={navigate} openProduct={(product) => { navigate("products"); setEditing(product); }} />}
       {tab === "products" && <>
         {editing !== undefined && <ProductEditor key={editing?.id || "new"} product={editing} categories={categories} close={() => setEditing(undefined)} saved={saveProduct} />}
-        <Catalog products={products} edit={(product) => { setNotice(""); setEditing(product); }} />
+        <Catalog products={products} edit={(product) => { setNotice(""); setError(""); setEditing(product); }}
+          onPublished={async (message, publishError) => {
+            setNotice(message);
+            setError(publishError);
+            await reload();
+            router.refresh();
+          }} />
       </>}
       {tab === "import" && <ImportPanel imported={reload} addProduct={() => { navigate("products"); setEditing(null); }} showCatalog={() => navigate("products")} />}
       {tab === "discounts" && <DiscountPanel categories={categories} saved={() => router.refresh()} />}
-      {(tab === "orders" || tab === "payments") && <OrderPanel key={tab} orders={orders} paymentOnly={tab === "payments"} updated={updateOrder} />}
     </main>
   </div>;
 }
 
-function Overview({ products, orders, navigate }: { products: Product[]; orders: AdminOrder[]; navigate: (tab: Tab) => void }) {
+function Overview({ products, navigate, openProduct }: { products: Product[]; navigate: (tab: Tab) => void; openProduct: (product: Product) => void }) {
+  const drafts = products.filter((product) => product.status === "draft");
   const metrics = [
     { name: "Published products", value: products.filter((product) => product.status === "published").length, tab: "products", icon: Boxes },
-    { name: "Drafts to review", value: products.filter((product) => product.status === "draft").length, tab: "products", icon: FileUp },
-    { name: "Orders to fulfill", value: orders.filter((order) => order.paymentStatus === "paid" &&
-      ["unfulfilled", "packing"].includes(order.shipmentStatus)).length, tab: "orders", icon: ShoppingBag },
-    { name: "Payments pending", value: orders.filter((order) => order.paymentStatus === "pending").length, tab: "payments", icon: CircleDollarSign },
+    { name: "Drafts to review", value: drafts.length, tab: "products", icon: FileUp },
+    { name: "Markaz products", value: products.filter((product) => product.source === "markaz").length, tab: "import", icon: Package },
+    { name: "My products", value: products.filter((product) => product.source !== "markaz").length, tab: "products", icon: Store },
   ] as const;
   return <>
     <div className="hz-metrics">{metrics.map(({ name, value, icon: Icon, tab }) => <button key={name} type="button" className="hz-metric" onClick={() => navigate(tab)}>
       <Icon size={21} aria-hidden="true" /><strong>{value}</strong><span>{name}</span>
     </button>)}</div>
     <section className="hz-manager-card">
-      <div className="hz-card-heading"><div><h2>Recent orders</h2><p>Check order and payment status at a glance.</p></div>
-        <button type="button" className="hz-btn" onClick={() => navigate("orders")}>All orders</button></div>
-      {orders.length ? <div className="hz-table-scroll"><table className="hz-manager-table"><thead><tr><th>Order</th><th>Amount</th><th>Payment</th><th>Shipment</th></tr></thead>
-        <tbody>{orders.slice(0, 5).map((order) => <tr key={order.id}>
-          <td><strong>{order.reference}</strong><small>{order.customer.name}</small></td><td>{formatPkr(order.quote.total)}</td>
-          <td><Status value={order.paymentStatus} /></td><td><Status value={order.shipmentStatus} /></td>
-        </tr>)}</tbody>
-      </table></div> : <div className="hz-manager-empty"><ShoppingBag size={30} aria-hidden="true" /><h3>No orders yet</h3><p>Orders appear here after customers complete checkout.</p></div>}
+      <div className="hz-card-heading"><div><h2>Drafts waiting to publish</h2><p>Upload photos and set prices, then publish several drafts together in Products.</p></div>
+        <button type="button" className="hz-btn" onClick={() => navigate("products")}>Manage products</button></div>
+      {drafts.length ? <div className="hz-table-scroll"><table className="hz-manager-table"><thead><tr><th>Product</th><th>Photos</th><th>Starting price</th><th><span className="hz-sr">Action</span></th></tr></thead>
+        <tbody>{drafts.slice(0, 5).map((item) => {
+          const prices = item.variants.map((variant) => variant.price);
+          return <tr key={item.id}>
+            <td><strong>{item.name}</strong><small>{item.category} · {item.source === "markaz" ? "Markaz" : "My product"}</small></td>
+            <td>{item.images.length}</td>
+            <td>{prices.length ? formatPkr(Math.min(...prices)) : "—"}</td>
+            <td><button type="button" className="hz-btn hz-small" onClick={() => openProduct(item)}>Review</button></td>
+          </tr>;
+        })}</tbody>
+      </table></div> : <div className="hz-manager-empty"><CheckCheck size={30} aria-hidden="true" /><h3>No pending drafts</h3><p>Add a product or import a Markaz export to start a new batch.</p></div>}
     </section>
   </>;
 }
 
-function Catalog({ products, edit }: { products: Product[]; edit: (product: Product | null) => void }) {
+function Catalog({ products, edit, onPublished }: {
+  products: Product[];
+  edit: (product: Product | null) => void;
+  onPublished: (notice: string, error: string) => Promise<void>;
+}) {
   const [filter, setFilter] = useState("");
   const [source, setSource] = useState("");
   const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [publishing, setPublishing] = useState(false);
+
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
     return products.filter((item) => (!filter || item.status === filter) &&
@@ -146,9 +158,51 @@ function Catalog({ products, edit }: { products: Product[]; edit: (product: Prod
       [item.name, item.slug, item.category, ...item.variants.flatMap((variant) => [variant.sku, variant.sourceSku || ""])].some((part) => part.toLowerCase().includes(query))));
   }, [filter, source, products, search]);
 
+  const visibleDrafts = useMemo(() => visible.filter((item) => item.status === "draft"), [visible]);
+  const selectedIds = useMemo(() => selected.filter((id) => visibleDrafts.some((item) => item.id === id)), [selected, visibleDrafts]);
+  const allDraftsSelected = visibleDrafts.length > 0 && selectedIds.length === visibleDrafts.length;
+
+  function toggleOne(id: string) {
+    setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  }
+
+  function toggleAllDrafts() {
+    setSelected(allDraftsSelected ? [] : visibleDrafts.slice(0, 50).map((item) => item.id));
+  }
+
+  async function publishSelected() {
+    if (!selectedIds.length || publishing) return;
+    setPublishing(true);
+    try {
+      const result = await managerApi<{ published: string[]; failed: Array<{ name: string; error: string }> }>("/api/admin/products/publish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: selectedIds }),
+      });
+      setSelected([]);
+      const notice = result.published.length
+        ? `Published ${result.published.length} ${result.published.length === 1 ? "product" : "products"} to the store.`
+        : "";
+      const error = result.failed.length
+        ? `Could not publish: ${result.failed.map((entry) => `${entry.name} (${entry.error})`).join("; ")}`
+        : "";
+      await onPublished(notice, error);
+    } catch (failure) {
+      await onPublished("", errorText(failure));
+    } finally {
+      setPublishing(false);
+    }
+  }
+
   return <section className="hz-manager-card">
-    <div className="hz-card-heading"><div><h2>Product catalog</h2><p>Manage your own products and Markaz listings. Publish ready drafts to display them in the store.</p></div>
-      <button type="button" className="hz-btn hz-primary" onClick={() => edit(null)}><Plus size={18} aria-hidden="true" /> Add product</button></div>
+    <div className="hz-card-heading"><div><h2>Product catalog</h2><p>Save products as drafts, upload their photos, then select drafts to publish together.</p></div>
+      <div className="hz-catalog-actions">
+        {selectedIds.length > 0 && <button type="button" className="hz-btn hz-primary" disabled={publishing} onClick={() => void publishSelected()}>
+          <CheckCheck size={18} aria-hidden="true" /> {publishing ? "Publishing…" : `Publish selected (${selectedIds.length})`}
+        </button>}
+        <button type="button" className="hz-btn hz-primary" onClick={() => edit(null)}><Plus size={18} aria-hidden="true" /> Add product</button>
+      </div>
+    </div>
     <div className="hz-catalog-search"><label className="hz-search-field"><Search size={18} aria-hidden="true" />
       <span className="hz-sr">Search products</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, category, or SKU" /></label>
       <select aria-label="Product source" value={source} onChange={(event) => setSource(event.target.value)}>
@@ -158,10 +212,13 @@ function Catalog({ products, edit }: { products: Product[]; edit: (product: Prod
         <option value="">All statuses</option><option value="published">Published</option><option value="draft">Drafts</option><option value="archived">Archived</option>
       </select></div>
     {visible.length === 0 ? <div className="hz-manager-empty"><Boxes size={30} aria-hidden="true" /><h3>No matching products</h3><p>Change the filters or add a listing.</p></div>
-      : <div className="hz-table-scroll"><table className="hz-manager-table"><thead><tr><th>Product</th><th>Starting price</th><th>Stock</th><th>Status</th><th><span className="hz-sr">Action</span></th></tr></thead>
+      : <div className="hz-table-scroll"><table className="hz-manager-table"><thead><tr>
+        <th className="hz-check-col">{visibleDrafts.length > 0 && <input type="checkbox" aria-label="Select all drafts" checked={allDraftsSelected} onChange={toggleAllDrafts} />}</th>
+        <th>Product</th><th>Starting price</th><th>Stock</th><th>Status</th><th><span className="hz-sr">Action</span></th></tr></thead>
         <tbody>{visible.map((item) => {
           const prices = item.variants.map((variant) => variant.price);
           return <tr key={item.id}>
+            <td className="hz-check-col">{item.status === "draft" && <input type="checkbox" aria-label={`Select ${item.name}`} checked={selectedIds.includes(item.id)} onChange={() => toggleOne(item.id)} />}</td>
             <td><div className="hz-catalog-product"><div className="hz-catalog-thumbnail">{item.images[0] ? <img src={item.images[0]} width={44} height={44} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <Package size={20} aria-hidden="true" />}</div>
               <div><strong>{item.name}</strong><small>{item.category} · {item.source === "markaz" ? "Markaz" : "My product"}</small></div></div></td>
             <td>{prices.length ? formatPkr(Math.min(...prices)) : "—"}</td><td>{item.variants.reduce((count, variant) => count + variant.stock, 0)}</td>
