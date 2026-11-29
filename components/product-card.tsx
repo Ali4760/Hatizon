@@ -21,19 +21,28 @@ export function ProductCard({ product, preload = false }: { product: Product; pr
         {sellable.length === 0 && <span className="stock-label">Sold out</span>}
       </Link>
       <div className="product-card-details">
-        <p className="product-card-category">{product.category}</p>
-        <h3><Link href={target}>{product.name}</Link></h3>
-        <div className="product-card-action">
-          <div><p className="product-card-price">{price === null ? "Price unavailable" : `${prices.some((amount) => amount !== price) ? "From " : ""}${formatPkr(price)}`}</p>
-            {price !== null && originalPrice !== null && originalPrice > price && <p className="product-original-price"><del>{formatPkr(originalPrice)}</del> <span>{variant?.discountPercent}% off</span></p>}
-          </div>
+        <div className="product-card-pricing">
+          <p className="product-card-price">{price === null ? "Price unavailable" : `${prices.some((amount) => amount !== price) ? "From " : ""}${formatPkr(price)}`}</p>
+          {price !== null && originalPrice !== null && originalPrice > price && (
+            <p className="product-original-price"><del>{formatPkr(originalPrice)}</del> <span>-{variant?.discountPercent}%</span></p>
+          )}
+          {product.freeDelivery && <p className="product-free-delivery">Free shipping</p>}
         </div>
-        {product.freeDelivery && <p className="product-free-delivery">Free delivery</p>}
-        {variant && product.variants.length === 1 && <div className="product-card-buttons">
-          <AddToCartButton disabled={!sellable.length} item={{ sku: variant.sku, name: product.name, image, variant: variant.name, unitPrice: variant.price }} className="store-button store-button-quiet product-card-add" />
-          <BuyNowButton disabled={!sellable.length} item={{ sku: variant.sku, name: product.name, image, variant: variant.name, unitPrice: variant.price }} />
-        </div>}
-        {product.variants.length > 1 && <Link className="store-button store-button-quiet product-choose-options" href={target}>Choose options</Link>}
+
+        <div className="product-card-body">
+          <h3><Link href={target}>{product.name}</Link></h3>
+          <p className="product-card-category">{product.category}</p>
+        </div>
+
+        <div className="product-card-footer">
+          {variant && product.variants.length === 1 && (
+            <div className="product-card-buttons">
+              <AddToCartButton disabled={!sellable.length} item={{ sku: variant.sku, name: product.name, image, variant: variant.name, unitPrice: variant.price }} className="store-button store-button-quiet product-card-add" />
+              <BuyNowButton disabled={!sellable.length} item={{ sku: variant.sku, name: product.name, image, variant: variant.name, unitPrice: variant.price }} />
+            </div>
+          )}
+          {product.variants.length > 1 && <Link className="store-button store-button-quiet product-choose-options" href={target}>Choose options</Link>}
+        </div>
       </div>
     </article>
   );

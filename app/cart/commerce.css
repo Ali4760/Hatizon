@@ -126,8 +126,20 @@
   cursor: not-allowed;
 }
 
-.commerce-summary > .commerce-button {
+.commerce-summary > .commerce-button, .commerce-summary-actions > .commerce-button {
   width: 100%;
+  gap: 8px;
+}
+
+.commerce-left-stack {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.commerce-summary-actions {
+  display: grid;
+  gap: 10px;
 }
 
 .commerce-summary-footnote {

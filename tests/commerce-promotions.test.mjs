@@ -1,8 +1,10 @@
 import test, { before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { saveProduct, getAdminProduct, listProducts, listPublishedCategories, publishProducts } from "../lib/store.ts";
+import { batchUpdateProducts, deleteProduct, saveProduct, getAdminProduct, listProducts, listPublishedCategories, publishProducts } from "../lib/store.ts";
 import { quoteCart } from "../lib/quote.ts";
 import { savePromotionSettings } from "../lib/promotions.ts";
+import { getHeroSettings, saveHeroSettings } from "../lib/hero.ts";
+import { deleteCodOrder, listCodOrders, placeCodOrder, updateCodOrderStatus } from "../lib/cod-orders.ts";
 import { createAdminSession } from "../lib/admin-auth.ts";
 import { GET, PUT } from "../app/api/admin/promotions/route.ts";
 import { parseSupplierUpload } from "../lib/supplier-import.ts";
@@ -131,12 +133,53 @@ test("published categories, imported search keywords, and batch draft publishing
 
 test("WhatsApp order link formats items, totals, and customer details for 923488298302", async () => {
   const quote = await quoteCart({ items: [{ sku: cable.variants[0].sku, quantity: 2 }], city: "Karachi" });
-  const url = buildWhatsAppUrl(defaultWhatsAppNumber, quote, { name: "Ali", city: "Karachi", address: "Street 1" });
+  const url = buildWhatsAppUrl(defaultWhatsAppNumber, quote, { reference: "HTZ-123456", name: "Ali", phone: "+923001234567", city: "Karachi", address: "Street 1" });
   assert.ok(url.startsWith("https://wa.me/923488298302?text="));
   const text = decodeURIComponent(url.split("?text=")[1]);
-  assert.match(text, /Hello Hatizon/);
+  assert.match(text, /HTZ-123456/);
   assert.match(text, /Cable \(Standard\) x 2/);
   assert.match(text, /Name: Ali/);
   assert.match(text, /Address: Street 1/);
   assert.match(text, /Total: Rs\. 560/);
+});
+
+test("products can be unpublished back to draft and deleted, and hero banners validate cleanly", async () => {
+  const temp = await saveProduct({
+    name: "Temp Gear", slug: "temp-gear", category: "Audio",
+    description: "Temporary test item", warranty: "6 months", status: "published",
+    images: ["/products/earbuds.webp"], specs: {}, searchKeywords: [],
+    variants: [{ sku: "TEMP-GEAR-1", name: "Standard", price: 100000, stock: 5 }],
+  });
+  await batchUpdateProducts("draft", [temp.id]);
+  assert.equal((await getAdminProduct(temp.id)).status, "draft");
+
+  const savedHero = await saveHeroSettings({
+    mode: "custom",
+    productIds: [earbuds.id],
+    banners: [{ id: "b1", image: "/products/hero.webp", title: "Flash Sale", subtitle: "Free shipping", linkUrl: "/shop?category=Audio" }],
+  });
+  assert.equal(savedHero.mode, "custom");
+  assert.equal((await getHeroSettings()).banners[0].title, "Flash Sale");
+
+  await deleteProduct(temp.id);
+  await assert.rejects(getAdminProduct(temp.id), /Product not found/);
+});
+
+test("COD order booking calculates server prices and supports admin status updates", async () => {
+  const order = await placeCodOrder({
+    items: [{ sku: cable.variants[0].sku, quantity: 1 }],
+    customer: { name: "Sara Khan", phone: "03001234567", city: "Karachi", address: "House 12, Clifton" },
+    total: 1,
+  });
+  assert.match(order.reference, /^HTZ-[A-F0-9]{6}$/);
+  assert.equal(order.customer.phone, "+923001234567");
+  assert.equal(order.quote.total, 37000);
+  assert.equal(order.status, "pending");
+
+  const updated = await updateCodOrderStatus(order.id, { status: "confirmed" });
+  assert.equal(updated.status, "confirmed");
+  assert.ok((await listCodOrders()).some((row) => row.id === order.id));
+
+  await deleteCodOrder(order.id);
+  assert.ok(!(await listCodOrders()).some((row) => row.id === order.id));
 });

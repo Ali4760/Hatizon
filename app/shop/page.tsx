@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ProductCard } from "@/components/product-card";
+import { ShopFilters } from "@/components/shop-filters";
 import { type Product } from "@/lib/commerce";
 import { listProducts, listPublishedCategories } from "@/lib/store";
 import { matchesShopCategory, shopCategories, shopLink } from "@/lib/storefront";
@@ -71,13 +72,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
     <main className="store-container catalog-page">
       <nav className="breadcrumbs" aria-label="Breadcrumb"><Link href="/">Home</Link><span aria-hidden="true">/</span><span aria-current="page">Shop</span></nav>
       <h1 className="display-title">{title}</h1>
-      <form className="catalog-toolbar" action="/shop" aria-label="Filter products">
-        <label className="catalog-query">Search<input name="q" type="search" maxLength={100} defaultValue={query} placeholder="Name, feature, or model" /></label>
-        <label className="catalog-control">Category<select name="category" defaultValue={selectedCategory}><option value="">All categories</option>{categories.map((item) => <option key={item}>{item}</option>)}</select></label>
-        <label className="catalog-control">Sort<select name="sort" defaultValue={sort}><option value="">Featured</option><option value="price-low">Price low to high</option><option value="price-high">Price high to low</option><option value="name">Name A to Z</option></select></label>
-        <label className="catalog-stock"><input type="checkbox" name="stock" value="1" defaultChecked={inStock} /> In stock</label>
-        <button className="store-button store-button-primary" type="submit">Apply filters</button>
-      </form>
+      <ShopFilters key={`${query}|${selectedCategory}|${sort}|${inStock}`} query={query} selectedCategory={selectedCategory} sort={sort} inStock={inStock} categories={categories} />
       <p className="catalog-results">{matching.length} {matching.length === 1 ? "product" : "products"}</p>
       {visible.length ? (
         <div className="product-grid">{visible.map((product, index) => <ProductCard key={product.id} product={product} preload={index === 0} />)}</div>

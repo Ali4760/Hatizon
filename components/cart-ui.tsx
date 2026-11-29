@@ -44,7 +44,7 @@ export function OrderTotals({ subtotal, discount, shipping, tax, total, estimate
     <dl className="commerce-totals">
       <div><dt>{total === undefined ? "Estimated subtotal" : "Subtotal"}</dt><dd>{formatPrice(subtotal)}</dd></div>
       {Boolean(discount && discount > 0) && <div className="commerce-discount"><dt>Discount</dt><dd>−{formatPrice(discount!)}</dd></div>}
-      <div><dt>Delivery</dt><dd>{shipping === undefined ? "Confirmed on WhatsApp" : shipping === 0 ? "Free" : formatPrice(shipping)}</dd></div>
+      <div><dt>Delivery</dt><dd>{shipping === undefined ? "Confirmed on booking" : shipping === 0 ? "Free" : formatPrice(shipping)}</dd></div>
       {tax !== undefined && tax > 0 && <div><dt>Tax</dt><dd>{formatPrice(tax)}</dd></div>}
       {total !== undefined && <div className="commerce-total"><dt>{estimate ? "Estimated total" : "Total"}</dt><dd>{formatPrice(total)}</dd></div>}
     </dl>

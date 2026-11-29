@@ -1,6 +1,6 @@
 "use client";
 
-import { PackageOpen, Truck } from "lucide-react";
+import { ChevronDown, PackageOpen, Truck } from "lucide-react";
 import { CatalogImage } from "./catalog-image";
 import { useEffect, useState } from "react";
 import { formatPkr, type Variant } from "@/lib/commerce";
@@ -52,18 +52,31 @@ export function ProductPurchase({ variants, name, image }: { variants: Variant[]
   );
 }
 
+export function ProductDescription({ description }: { description: string }) {
+  if (!description.trim()) return null;
+  return (
+    <details className="detail-description-box">
+      <summary>
+        <span>Product description</span>
+        <ChevronDown size={18} aria-hidden="true" />
+      </summary>
+      <p className="detail-description">{description}</p>
+    </details>
+  );
+}
+
 export function DeliveryEstimator({ zones, otherCity, freeDelivery = false }: { zones: Record<string, DeliveryZone>; otherCity?: DeliveryZone; freeDelivery?: boolean }) {
   const [city, setCity] = useState("");
   useEffect(() => { setCity(readDeliveryCity()); }, []);
   const quote = findCityDelivery(city, zones, otherCity);
   return (
     <div className="delivery-selector">
-      <h2><Truck size={18} aria-hidden="true" /> Delivery estimate</h2>
-      {freeDelivery && <p className="product-free-delivery">Free delivery for this product. Carts with other products may have a delivery charge.</p>}
+      <h2><Truck size={18} aria-hidden="true" /> Cash on Delivery</h2>
+      {freeDelivery && <p className="product-free-delivery">Free shipping for this product.</p>}
       {otherCity || Object.keys(zones).length ? <>
         <label>Delivery city<input name="city" autoComplete="address-level2" placeholder="Enter your city" value={city} onChange={(event) => { setCity(event.target.value); rememberDeliveryCity(event.target.value); }} maxLength={100} /></label>
-        <p aria-live="polite">{quote ? `${freeDelivery ? "Free delivery" : formatPkr(quote.price)} · ${quote.estimate}. Confirm your order in your cart on WhatsApp.` : city.trim() ? "Delivery for this city is confirmed on WhatsApp when you order." : "Enter your city to check delivery."}</p>
-      </> : <p>Delivery charges and arrival windows are confirmed on WhatsApp when you order.</p>}
+        <p aria-live="polite">{quote ? `${freeDelivery ? "Free shipping" : formatPkr(quote.price)} · ${quote.estimate}.` : city.trim() ? "Delivery charges for this city are confirmed when booking." : "Enter your city to estimate delivery."}</p>
+      </> : <p>Cash on Delivery across Pakistan. Ping support on WhatsApp for faster delivery.</p>}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { fitnessSeedProducts } from "./fitness-products";
 import { seedProducts } from "./seed-products";
-import type { ProductInput, ProductStatus } from "./commerce";
+import type { CodOrder, ProductInput, ProductStatus } from "./commerce";
 
 export interface StoredVariant {
   id: string;
@@ -33,12 +33,17 @@ export interface StoredProduct {
   variants: StoredVariant[];
 }
 
-// The catalog is small, so each backend only needs to list, save, and keep a few settings.
+// The catalog is small, so each backend only needs to list, save, remove, and store settings and COD orders.
 export interface CatalogBackend {
   list(): Promise<StoredProduct[]>;
   put(product: StoredProduct): Promise<void>;
+  remove(id: string): Promise<void>;
   getSetting(name: string): Promise<unknown | null>;
   putSetting(name: string, value: unknown): Promise<void>;
+  listOrders(): Promise<CodOrder[]>;
+  getOrder(id: string): Promise<CodOrder | null>;
+  putOrder(order: CodOrder): Promise<void>;
+  removeOrder(id: string): Promise<void>;
 }
 
 function withoutUndefined<T>(value: T): T {
@@ -48,7 +53,6 @@ function withoutUndefined<T>(value: T): T {
 async function firestoreBackend(): Promise<CatalogBackend> {
   const { getApps, initializeApp } = await import("firebase-admin/app");
   const { getFirestore } = await import("firebase-admin/firestore");
-  // On Firebase App Hosting, credentials and the project come from the environment.
   if (!getApps().length) {
     initializeApp(process.env.FIREBASE_CONFIG || process.env.GOOGLE_CLOUD_PROJECT
       ? undefined
@@ -57,6 +61,7 @@ async function firestoreBackend(): Promise<CatalogBackend> {
   const firestore = getFirestore();
   const products = firestore.collection("products");
   const settings = firestore.collection("settings");
+  const orders = firestore.collection("orders");
   return {
     async list() {
       const snapshot = await products.get();
@@ -66,12 +71,30 @@ async function firestoreBackend(): Promise<CatalogBackend> {
     async put(product) {
       await products.doc(product.id).set(withoutUndefined(product));
     },
+    async remove(id) {
+      await products.doc(id).delete();
+    },
     async getSetting(name) {
       const doc = await settings.doc(name).get();
       return doc.exists ? (doc.data() as { value: unknown }).value : null;
     },
     async putSetting(name, value) {
       await settings.doc(name).set({ value: withoutUndefined(value) });
+    },
+    async listOrders() {
+      const snapshot = await orders.get();
+      return snapshot.docs.map((doc) => doc.data() as CodOrder)
+        .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    },
+    async getOrder(id) {
+      const doc = await orders.doc(id).get();
+      return doc.exists ? (doc.data() as CodOrder) : null;
+    },
+    async putOrder(order) {
+      await orders.doc(order.id).set(withoutUndefined(order));
+    },
+    async removeOrder(id) {
+      await orders.doc(id).delete();
     },
   };
 }
@@ -93,6 +116,7 @@ function sampleProduct(input: ProductInput, sortPosition: number): StoredProduct
 function memoryBackend(): CatalogBackend {
   const rows = new Map<string, StoredProduct>();
   const values = new Map<string, unknown>();
+  const orders = new Map<string, CodOrder>();
   [...fitnessSeedProducts, ...seedProducts].forEach((input, index) => {
     const product = sampleProduct(input, index);
     rows.set(product.id, product);
@@ -103,8 +127,16 @@ function memoryBackend(): CatalogBackend {
         .sort((left, right) => left.sortPosition - right.sortPosition || left.createdAt.localeCompare(right.createdAt));
     },
     async put(product) { rows.set(product.id, structuredClone(product)); },
+    async remove(id) { rows.delete(id); },
     async getSetting(name) { return values.has(name) ? structuredClone(values.get(name)) : null; },
     async putSetting(name, value) { values.set(name, structuredClone(value)); },
+    async listOrders() {
+      return [...orders.values()].map((order) => structuredClone(order))
+        .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    },
+    async getOrder(id) { return orders.has(id) ? structuredClone(orders.get(id)!) : null; },
+    async putOrder(order) { orders.set(order.id, structuredClone(order)); },
+    async removeOrder(id) { orders.delete(id); },
   };
 }
 

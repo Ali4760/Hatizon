@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ProductCard } from "@/components/product-card";
-import { DeliveryEstimator, ProductGallery, ProductPurchase } from "@/components/product-detail";
+import { DeliveryEstimator, ProductDescription, ProductGallery, ProductPurchase } from "@/components/product-detail";
 import { getDeliveryZones, getOtherCityDelivery } from "@/lib/delivery";
 import { getProduct, listProducts } from "@/lib/store";
 import { shopLink } from "@/lib/storefront";
@@ -58,8 +58,8 @@ export default async function ProductPage({ params }: Props) {
         <div className="detail-main">
           <Link href={shopLink(product.category)} className="detail-category">{product.category}</Link>
           <h1>{product.name}</h1>
-          <p className="detail-description">{product.description}</p>
           <ProductPurchase name={product.name} variants={product.variants} image={product.images[0]} />
+          <ProductDescription description={product.description} />
           <DeliveryEstimator zones={zoneList} otherCity={getOtherCityDelivery()} freeDelivery={product.freeDelivery} />
           <p className="detail-warranty"><ShieldCheck size={20} aria-hidden="true" /><span>{product.warranty} <Link href="/help/returns">Returns and warranty</Link></span></p>
         </div>

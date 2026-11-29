@@ -35,6 +35,40 @@ export interface PromotionSettings {
   categoryDiscounts: Record<string, number>;
 }
 
+export interface HeroBanner {
+  id: string;
+  image: string;
+  title: string;
+  subtitle?: string;
+  linkUrl?: string;
+}
+
+export interface HeroSettings {
+  mode: "auto" | "custom";
+  productIds: string[];
+  banners: HeroBanner[];
+}
+
+export type CodOrderStatus = "pending" | "confirmed" | "shipped" | "delivered" | "cancelled";
+
+export interface CodCustomer {
+  name: string;
+  phone: string;
+  city: string;
+  address: string;
+  notes?: string;
+}
+
+export interface CodOrder {
+  id: string;
+  reference: string;
+  customer: CodCustomer;
+  quote: CartQuote;
+  status: CodOrderStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type ProductInput = Omit<Product, "id" | "variants"> & {
   variants: Array<Omit<Variant, "id"> & { id?: string }>;
 };

@@ -4,8 +4,10 @@ export const defaultWhatsAppNumber = "923488298302";
 
 export interface WhatsAppCustomer {
   name?: string;
+  phone?: string;
   city?: string;
   address?: string;
+  reference?: string;
 }
 
 function digitsOnly(value: string) {
@@ -21,19 +23,21 @@ export function buildWhatsAppMessage(quote: CartQuote, customer: WhatsAppCustome
     ? "Free"
     : quote.city ? formatPkr(quote.shipping) : "To be confirmed";
   const details = [
+    customer.reference?.trim() && `Order Ref: ${customer.reference.trim()}`,
     customer.name?.trim() && `Name: ${customer.name.trim()}`,
+    customer.phone?.trim() && `Phone: ${customer.phone.trim()}`,
     (customer.city?.trim() || quote.city) && `City: ${customer.city?.trim() || quote.city}`,
     customer.address?.trim() && `Address: ${customer.address.trim()}`,
   ].filter(Boolean);
   return [
-    "Hello Hatizon, I would like to place this order:", "",
+    customer.reference ? `Hello Hatizon, I placed COD order ${customer.reference}:` : "Hello Hatizon, I would like to ask about this order:", "",
     ...lines, "",
     `Subtotal: ${formatPkr(quote.subtotal)}`,
     ...(quote.discount ? [`Discount: -${formatPkr(quote.discount)}`] : []),
     `Delivery: ${delivery}`,
     `Total: ${formatPkr(quote.total)}`,
     ...(details.length ? ["", ...(details as string[])] : []),
-    "", "Please confirm availability and delivery.",
+    "", "Please confirm my order for faster delivery.",
   ].join("\n");
 }
 

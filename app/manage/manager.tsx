@@ -1,11 +1,13 @@
 "use client";
 
-import { Boxes, CheckCheck, FileUp, LayoutDashboard, LogOut, Package, Plus, RefreshCw, Search, Store, Tags } from "lucide-react";
+import { Boxes, CheckCheck, FileUp, Image as ImageIcon, LayoutDashboard, LogOut, Package, Plus, RefreshCw, Search, ShoppingBag, Store, Tags, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { formatPkr, type Product } from "@/lib/commerce";
+import { formatPkr, type CodOrder, type Product } from "@/lib/commerce";
 import { Brand } from "@/components/brand";
+import { BannerPanel } from "./banner-panel";
+import { CodOrderPanel } from "./cod-order-panel";
 import { ImportPanel } from "./import-panel";
 import { errorText, managerApi } from "./manager-api";
 import { ProductEditor } from "./product-editor";
@@ -15,8 +17,10 @@ import { shopCategories } from "@/lib/storefront";
 const tabs = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "products", label: "Products", icon: Boxes },
+  { id: "banners", label: "Hero & Banners", icon: ImageIcon },
   { id: "import", label: "Import products", icon: FileUp },
   { id: "discounts", label: "Discounts", icon: Tags },
+  { id: "orders", label: "Orders", icon: ShoppingBag },
 ] as const;
 
 type Tab = (typeof tabs)[number]["id"];
@@ -30,6 +34,7 @@ export function Manager({ demo }: { demo: boolean }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("overview");
   const [products, setProducts] = useState<Product[]>([]);
+  const [orders, setOrders] = useState<CodOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -40,8 +45,12 @@ export function Manager({ demo }: { demo: boolean }) {
     setLoading(true);
     setError("");
     try {
-      const catalog = await managerApi<{ products: Product[] }>("/api/admin/products");
+      const [catalog, queue] = await Promise.all([
+        managerApi<{ products: Product[] }>("/api/admin/products"),
+        managerApi<{ orders: CodOrder[] }>("/api/admin/orders"),
+      ]);
       setProducts(catalog.products);
+      setOrders(queue.orders);
     } catch (failure) {
       setError(errorText(failure));
     } finally {
@@ -61,6 +70,13 @@ export function Manager({ demo }: { demo: boolean }) {
     setProducts((current) => [product, ...current.filter((item) => item.id !== product.id)]);
     setEditing(undefined);
     setNotice(`${product.name} saved.`);
+    router.refresh();
+  }
+
+  function deleteProductFromList(id: string, name: string) {
+    setProducts((current) => current.filter((item) => item.id !== id));
+    setEditing(undefined);
+    setNotice(`${name} deleted.`);
     router.refresh();
   }
 
@@ -93,30 +109,34 @@ export function Manager({ demo }: { demo: boolean }) {
       </header>
       {error && <p className="hz-manager-error" role="alert">{error}</p>}
       {notice && <p className="hz-manager-notice" role="status">{notice}</p>}
-      {tab === "overview" && <Overview products={products} navigate={navigate} openProduct={(product) => { navigate("products"); setEditing(product); }} />}
+      {tab === "overview" && <Overview products={products} orders={orders} navigate={navigate} openProduct={(product) => { navigate("products"); setEditing(product); }} />}
       {tab === "products" && <>
-        {editing !== undefined && <ProductEditor key={editing?.id || "new"} product={editing} categories={categories} close={() => setEditing(undefined)} saved={saveProduct} />}
+        {editing !== undefined && <ProductEditor key={editing?.id || "new"} product={editing} categories={categories} close={() => setEditing(undefined)} saved={saveProduct} deleted={deleteProductFromList} />}
         <Catalog products={products} edit={(product) => { setNotice(""); setError(""); setEditing(product); }}
-          onPublished={async (message, publishError) => {
+          onBatchDone={async (message, batchError) => {
             await reload();
             if (message) setNotice(message);
-            if (publishError) setError(publishError);
+            if (batchError) setError(batchError);
             router.refresh();
           }} />
       </>}
+      {tab === "banners" && <BannerPanel products={products} saved={() => router.refresh()} />}
       {tab === "import" && <ImportPanel imported={reload} addProduct={() => { navigate("products"); setEditing(null); }} showCatalog={() => navigate("products")} />}
       {tab === "discounts" && <DiscountPanel categories={categories} saved={() => router.refresh()} />}
+      {tab === "orders" && <CodOrderPanel orders={orders}
+        updated={(order) => setOrders((current) => current.map((item) => (item.id === order.id ? order : item)))}
+        deleted={(id) => setOrders((current) => current.filter((item) => item.id !== id))} />}
     </main>
   </div>;
 }
 
-function Overview({ products, navigate, openProduct }: { products: Product[]; navigate: (tab: Tab) => void; openProduct: (product: Product) => void }) {
+function Overview({ products, orders, navigate, openProduct }: { products: Product[]; orders: CodOrder[]; navigate: (tab: Tab) => void; openProduct: (product: Product) => void }) {
   const drafts = products.filter((product) => product.status === "draft");
   const metrics = [
     { name: "Published products", value: products.filter((product) => product.status === "published").length, tab: "products", icon: Boxes },
     { name: "Drafts to review", value: drafts.length, tab: "products", icon: FileUp },
+    { name: "Pending COD orders", value: orders.filter((order) => order.status === "pending").length, tab: "orders", icon: ShoppingBag },
     { name: "Markaz products", value: products.filter((product) => product.source === "markaz").length, tab: "import", icon: Package },
-    { name: "My products", value: products.filter((product) => product.source !== "markaz").length, tab: "products", icon: Store },
   ] as const;
   return <>
     <div className="hz-metrics">{metrics.map(({ name, value, icon: Icon, tab }) => <button key={name} type="button" className="hz-metric" onClick={() => navigate(tab)}>
@@ -140,16 +160,16 @@ function Overview({ products, navigate, openProduct }: { products: Product[]; na
   </>;
 }
 
-function Catalog({ products, edit, onPublished }: {
+function Catalog({ products, edit, onBatchDone }: {
   products: Product[];
   edit: (product: Product | null) => void;
-  onPublished: (notice: string, error: string) => Promise<void>;
+  onBatchDone: (notice: string, error: string) => Promise<void>;
 }) {
   const [filter, setFilter] = useState("");
   const [source, setSource] = useState("");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
-  const [publishing, setPublishing] = useState(false);
+  const [busyAction, setBusyAction] = useState<"publish" | "draft" | "delete" | null>(null);
 
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -158,48 +178,62 @@ function Catalog({ products, edit, onPublished }: {
       [item.name, item.slug, item.category, ...item.variants.flatMap((variant) => [variant.sku, variant.sourceSku || ""])].some((part) => part.toLowerCase().includes(query))));
   }, [filter, source, products, search]);
 
-  const visibleDrafts = useMemo(() => visible.filter((item) => item.status === "draft"), [visible]);
-  const selectedIds = useMemo(() => selected.filter((id) => visibleDrafts.some((item) => item.id === id)), [selected, visibleDrafts]);
-  const allDraftsSelected = visibleDrafts.length > 0 && selectedIds.length === visibleDrafts.length;
+  const selectedIds = useMemo(() => selected.filter((id) => visible.some((item) => item.id === id)), [selected, visible]);
+  const allVisibleSelected = visible.length > 0 && selectedIds.length === Math.min(visible.length, 50);
 
   function toggleOne(id: string) {
     setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   }
 
-  function toggleAllDrafts() {
-    setSelected(allDraftsSelected ? [] : visibleDrafts.slice(0, 50).map((item) => item.id));
+  function toggleAllVisible() {
+    setSelected(allVisibleSelected ? [] : visible.slice(0, 50).map((item) => item.id));
   }
 
-  async function publishSelected() {
-    if (!selectedIds.length || publishing) return;
-    setPublishing(true);
+  async function runBatch(action: "publish" | "draft" | "delete") {
+    if (!selectedIds.length || busyAction) return;
+    if (action === "delete" && !window.confirm(`Delete ${selectedIds.length} selected ${selectedIds.length === 1 ? "product" : "products"} permanently?`)) {
+      return;
+    }
+    setBusyAction(action);
     try {
-      const result = await managerApi<{ published: string[]; failed: Array<{ name: string; error: string }> }>("/api/admin/products/publish", {
+      const result = await managerApi<{ count: number; published: string[]; failed: Array<{ name: string; error: string }> }>("/api/admin/products/batch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: selectedIds }),
+        body: JSON.stringify({ action, ids: selectedIds }),
       });
       setSelected([]);
-      const notice = result.published.length
-        ? `Published ${result.published.length} ${result.published.length === 1 ? "product" : "products"} to the store.`
-        : "";
-      const error = result.failed.length
-        ? `Could not publish: ${result.failed.map((entry) => `${entry.name} (${entry.error})`).join("; ")}`
-        : "";
-      await onPublished(notice, error);
+      let notice = "";
+      let error = "";
+      if (action === "publish") {
+        notice = result.published.length ? `Published ${result.published.length} ${result.published.length === 1 ? "product" : "products"} to the store.` : "";
+        error = result.failed.length ? `Could not publish: ${result.failed.map((entry) => `${entry.name} (${entry.error})`).join("; ")}` : "";
+      } else if (action === "draft") {
+        notice = result.count ? `Moved ${result.count} ${result.count === 1 ? "product" : "products"} back to draft.` : "Selected products are already drafts.";
+      } else {
+        notice = `Deleted ${result.count} ${result.count === 1 ? "product" : "products"}.`;
+      }
+      await onBatchDone(notice, error);
     } catch (failure) {
-      await onPublished("", errorText(failure));
+      await onBatchDone("", errorText(failure));
     } finally {
-      setPublishing(false);
+      setBusyAction(null);
     }
   }
 
   return <section className="hz-manager-card">
-    <div className="hz-card-heading"><div><h2>Product catalog</h2><p>Save products as drafts, upload their photos, then select drafts to publish together.</p></div>
+    <div className="hz-card-heading"><div><h2>Product catalog</h2><p>Select products to publish, move back to draft (unpublish), or delete.</p></div>
       <div className="hz-catalog-actions">
-        {selectedIds.length > 0 && <button type="button" className="hz-btn hz-primary" disabled={publishing} onClick={() => void publishSelected()}>
-          <CheckCheck size={18} aria-hidden="true" /> {publishing ? "Publishing…" : `Publish selected (${selectedIds.length})`}
-        </button>}
+        {selectedIds.length > 0 && <>
+          <button type="button" className="hz-btn hz-primary" disabled={busyAction !== null} onClick={() => void runBatch("publish")}>
+            <CheckCheck size={17} aria-hidden="true" /> {busyAction === "publish" ? "Publishing…" : `Publish (${selectedIds.length})`}
+          </button>
+          <button type="button" className="hz-btn" disabled={busyAction !== null} onClick={() => void runBatch("draft")}>
+            <Undo2 size={17} aria-hidden="true" /> {busyAction === "draft" ? "Updating…" : "Set draft"}
+          </button>
+          <button type="button" className="hz-btn hz-danger" disabled={busyAction !== null} onClick={() => void runBatch("delete")}>
+            <Trash2 size={17} aria-hidden="true" /> {busyAction === "delete" ? "Deleting…" : "Delete"}
+          </button>
+        </>}
         <button type="button" className="hz-btn hz-primary" onClick={() => edit(null)}><Plus size={18} aria-hidden="true" /> Add product</button>
       </div>
     </div>
@@ -213,12 +247,12 @@ function Catalog({ products, edit, onPublished }: {
       </select></div>
     {visible.length === 0 ? <div className="hz-manager-empty"><Boxes size={30} aria-hidden="true" /><h3>No matching products</h3><p>Change the filters or add a listing.</p></div>
       : <div className="hz-table-scroll"><table className="hz-manager-table"><thead><tr>
-        <th className="hz-check-col">{visibleDrafts.length > 0 && <input type="checkbox" aria-label="Select all drafts" checked={allDraftsSelected} onChange={toggleAllDrafts} />}</th>
+        <th className="hz-check-col"><input type="checkbox" aria-label="Select all visible products" checked={allVisibleSelected} onChange={toggleAllVisible} /></th>
         <th>Product</th><th>Starting price</th><th>Stock</th><th>Status</th><th><span className="hz-sr">Action</span></th></tr></thead>
         <tbody>{visible.map((item) => {
           const prices = item.variants.map((variant) => variant.price);
           return <tr key={item.id}>
-            <td className="hz-check-col">{item.status === "draft" && <input type="checkbox" aria-label={`Select ${item.name}`} checked={selectedIds.includes(item.id)} onChange={() => toggleOne(item.id)} />}</td>
+            <td className="hz-check-col"><input type="checkbox" aria-label={`Select ${item.name}`} checked={selectedIds.includes(item.id)} onChange={() => toggleOne(item.id)} /></td>
             <td><div className="hz-catalog-product"><div className="hz-catalog-thumbnail">{item.images[0] ? <img src={item.images[0]} width={44} height={44} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <Package size={20} aria-hidden="true" />}</div>
               <div><strong>{item.name}</strong><small>{item.category} · {item.source === "markaz" ? "Markaz" : "My product"}</small></div></div></td>
             <td>{prices.length ? formatPkr(Math.min(...prices)) : "—"}</td><td>{item.variants.reduce((count, variant) => count + variant.stock, 0)}</td>

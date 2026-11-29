@@ -1,6 +1,6 @@
 "use client";
 
-import { ImagePlus, Plus, X } from "lucide-react";
+import { ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Product, ProductInput, ProductStatus } from "@/lib/commerce";
 import { shopCategories } from "@/lib/storefront";
@@ -18,10 +18,11 @@ function startProduct(product: Product | null): EditorProduct {
   };
 }
 
-export function ProductEditor({ product, categories = shopCategories, close, saved }: {
+export function ProductEditor({ product, categories = shopCategories, close, saved, deleted }: {
   product: Product | null;
   close: () => void;
   saved: (product: Product) => void;
+  deleted?: (id: string, name: string) => void;
   categories?: string[];
 }) {
   const [model, setModel] = useState(() => startProduct(product));
@@ -65,6 +66,20 @@ export function ProductEditor({ product, categories = shopCategories, close, sav
       if (fileInput.current) fileInput.current.value = "";
     }
     if (failures.length) setError(failures.join(" "));
+  }
+
+  async function removeProduct() {
+    if (!product || busy || !window.confirm(`Delete "${product.name}" permanently?`)) return;
+    setError("");
+    setBusy(true);
+    try {
+      await managerApi(`/api/admin/products/${encodeURIComponent(product.id)}`, { method: "DELETE" });
+      deleted?.(product.id, product.name);
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -160,9 +175,16 @@ export function ProductEditor({ product, categories = shopCategories, close, sav
           </div>)}
         </div>
         {error && <p className="hz-manager-error" role="alert">{error}</p>}
-        <div className="hz-form-actions">
-          <button type="button" className="hz-btn" onClick={close}>Cancel</button>
-          <button type="submit" className="hz-btn hz-primary" disabled={busy || uploading}>{busy ? "Saving…" : model.status === "published" ? "Save and publish" : "Save product"}</button>
+        <div className="hz-form-actions hz-form-actions-split">
+          {product && deleted ? (
+            <button type="button" className="hz-btn hz-danger" disabled={busy || uploading} onClick={() => void removeProduct()}>
+              <Trash2 size={17} aria-hidden="true" /> Delete product
+            </button>
+          ) : <span />}
+          <div className="hz-form-actions-group">
+            <button type="button" className="hz-btn" onClick={close}>Cancel</button>
+            <button type="submit" className="hz-btn hz-primary" disabled={busy || uploading}>{busy ? "Saving…" : model.status === "published" ? "Save and publish" : "Save product"}</button>
+          </div>
         </div>
       </form>
     </section>

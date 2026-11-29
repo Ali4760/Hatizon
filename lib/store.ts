@@ -208,6 +208,42 @@ export async function publishProducts(ids: unknown) {
   return { published, failed };
 }
 
+export async function deleteProduct(id: string) {
+  if (!isUuid(id)) throw new StoreError("Product not found", 404);
+  const backend = await catalogBackend();
+  const existing = (await backend.list()).find((row) => row.id === id);
+  if (!existing) throw new StoreError("Product not found", 404);
+  await backend.remove(id);
+  await invalidateCatalogCache();
+  return { id, name: existing.name };
+}
+
+export async function batchUpdateProducts(action: unknown, ids: unknown) {
+  if (action !== "publish" && action !== "draft" && action !== "delete") {
+    throw new StoreError("Choose a valid product action");
+  }
+  if (action === "publish") return { ...await publishProducts(ids), count: 0 };
+  if (!Array.isArray(ids) || !ids.length || ids.length > 50 || !ids.every((id) => typeof id === "string" && isUuid(id))) {
+    throw new StoreError("Choose between 1 and 50 products");
+  }
+  const backend = await catalogBackend();
+  const rows = await backend.list();
+  let count = 0;
+  for (const id of new Set(ids as string[])) {
+    const row = rows.find((product) => product.id === id);
+    if (!row) continue;
+    if (action === "delete") {
+      await backend.remove(id);
+      count += 1;
+    } else if (row.status !== "draft") {
+      await backend.put({ ...row, status: "draft", updatedAt: new Date().toISOString() });
+      count += 1;
+    }
+  }
+  if (count) await invalidateCatalogCache();
+  return { count, published: [] as string[], failed: [] as Array<{ name: string; error: string }> };
+}
+
 export async function importProductDrafts(products: ProductInput[], options: { fillMissingImages?: boolean } = {}): Promise<{ created: number; skipped: number; imagesUpdated: number }> {
   if (products.length > 50) throw new StoreError("Import up to 50 products per file");
   const backend = await catalogBackend();
