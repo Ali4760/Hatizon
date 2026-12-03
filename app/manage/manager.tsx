@@ -4,7 +4,7 @@ import { Boxes, CheckCheck, FileUp, Image as ImageIcon, LayoutDashboard, LogOut,
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { formatPkr, type CodOrder, type Product } from "@/lib/commerce";
+import { formatPkr, normalizeOrderStatus, type CodOrder, type Product } from "@/lib/commerce";
 import { Brand } from "@/components/brand";
 import { BannerPanel } from "./banner-panel";
 import { CodOrderPanel } from "./cod-order-panel";
@@ -135,7 +135,7 @@ function Overview({ products, orders, navigate, openProduct }: { products: Produ
   const metrics = [
     { name: "Published products", value: products.filter((product) => product.status === "published").length, tab: "products", icon: Boxes },
     { name: "Drafts to review", value: drafts.length, tab: "products", icon: FileUp },
-    { name: "Pending COD orders", value: orders.filter((order) => order.status === "pending").length, tab: "orders", icon: ShoppingBag },
+    { name: "Orders in process", value: orders.filter((order) => normalizeOrderStatus(order.status) === "in_process").length, tab: "orders", icon: ShoppingBag },
     { name: "Markaz products", value: products.filter((product) => product.source === "markaz").length, tab: "import", icon: Package },
   ] as const;
   return <>

@@ -49,7 +49,53 @@ export interface HeroSettings {
   banners: HeroBanner[];
 }
 
-export type CodOrderStatus = "pending" | "confirmed" | "shipped" | "delivered" | "cancelled";
+export type CodOrderStatus =
+  | "in_process"
+  | "packed"
+  | "in_transit"
+  | "out_for_delivery"
+  | "delivered"
+  | "cancelled";
+
+export const ORDER_STATUS_LIST: CodOrderStatus[] = [
+  "in_process",
+  "packed",
+  "in_transit",
+  "out_for_delivery",
+  "delivered",
+  "cancelled",
+];
+
+export const ORDER_MILESTONES: Array<{ key: CodOrderStatus; label: string }> = [
+  { key: "in_process", label: "In Process" },
+  { key: "packed", label: "Packed" },
+  { key: "in_transit", label: "In Transit" },
+  { key: "out_for_delivery", label: "Out for Delivery" },
+  { key: "delivered", label: "Delivered" },
+];
+
+export const ORDER_STATUS_LABELS: Record<CodOrderStatus, string> = {
+  in_process: "In Process",
+  packed: "Packed",
+  in_transit: "In Transit",
+  out_for_delivery: "Out for Delivery",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+};
+
+const LEGACY_STATUS_MAP: Record<string, CodOrderStatus> = {
+  pending: "in_process",
+  confirmed: "packed",
+  shipped: "in_transit",
+};
+
+/** Normalizes legacy and current order status values into CodOrderStatus. */
+export function normalizeOrderStatus(raw: string | undefined | null): CodOrderStatus {
+  const key = (raw || "").trim().toLowerCase();
+  if (key in LEGACY_STATUS_MAP) return LEGACY_STATUS_MAP[key];
+  if ((ORDER_STATUS_LIST as string[]).includes(key)) return key as CodOrderStatus;
+  return "in_process";
+}
 
 export interface CodCustomer {
   name: string;
@@ -63,6 +109,7 @@ export interface CodOrder {
   id: string;
   reference: string;
   trackingToken?: string;
+  customerId?: string;
   customer: CodCustomer;
   quote: CartQuote;
   status: CodOrderStatus;

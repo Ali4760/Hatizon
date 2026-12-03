@@ -1,10 +1,17 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { catalogBackend } from "./catalog-db";
-import type { CodCustomer, CodOrder, CodOrderStatus, PublicTrackOrder } from "./commerce";
+import {
+  normalizeOrderStatus,
+  ORDER_STATUS_LIST,
+  type CodCustomer,
+  type CodOrder,
+  type CodOrderStatus,
+  type PublicTrackOrder,
+} from "./commerce";
 import { quoteCart } from "./quote";
 import { asRecord, isUuid, StoreError, textField } from "./store-errors";
 
-const validStatuses = new Set<CodOrderStatus>(["pending", "confirmed", "shipped", "delivered", "cancelled"]);
+const validStatuses = new Set<string>([...ORDER_STATUS_LIST, "pending", "confirmed", "shipped"]);
 
 export function normalizePakistaniPhone(raw: unknown): string {
   const digits = textField(raw, "Mobile number", 30).replace(/[()\s-]/g, "");
@@ -30,7 +37,7 @@ function publicView(order: CodOrder): PublicTrackOrder {
   return {
     reference: order.reference,
     trackingToken: order.trackingToken || "",
-    status: order.status,
+    status: normalizeOrderStatus(order.status),
     customerName: order.customer.name,
     city: order.customer.city,
     ...(order.courier ? { courier: order.courier } : {}),
@@ -41,23 +48,33 @@ function publicView(order: CodOrder): PublicTrackOrder {
   };
 }
 
-export async function placeCodOrder(input: unknown): Promise<CodOrder> {
+export async function placeCodOrder(input: unknown, existingCustomerId?: string): Promise<CodOrder> {
   const data = asRecord(input);
   const customer = validateCustomer(data.customer);
   const quote = await quoteCart({ items: data.items, city: customer.city });
   const now = new Date().toISOString();
+  const customerId = existingCustomerId && /^guest_[a-zA-Z0-9_-]{8,72}$/.test(existingCustomerId)
+    ? existingCustomerId
+    : `guest_${randomUUID()}`;
   const order: CodOrder = {
     id: randomUUID(),
     reference: `HTZ-${randomBytes(3).toString("hex").toUpperCase()}`,
     trackingToken: randomBytes(18).toString("base64url"),
+    customerId,
     customer,
     quote,
-    status: "pending",
+    status: "in_process",
     createdAt: now,
     updatedAt: now,
   };
   await (await catalogBackend()).putOrder(order);
   return order;
+}
+
+export async function listOrdersForGuest(customerId: string): Promise<PublicTrackOrder[]> {
+  if (!/^guest_[a-zA-Z0-9_-]{8,72}$/.test(customerId)) return [];
+  const orders = await (await catalogBackend()).listOrdersByCustomerId(customerId);
+  return orders.map(publicView);
 }
 
 export async function getPublicOrderByToken(token: string): Promise<PublicTrackOrder | null> {
@@ -84,7 +101,8 @@ export async function lookupPublicOrder(input: unknown): Promise<PublicTrackOrde
 }
 
 export async function listCodOrders(): Promise<CodOrder[]> {
-  return (await catalogBackend()).listOrders();
+  const orders = await (await catalogBackend()).listOrders();
+  return orders.map((order) => ({ ...order, status: normalizeOrderStatus(order.status) }));
 }
 
 export async function updateCodOrderStatus(id: string, input: unknown): Promise<CodOrder> {
@@ -94,8 +112,12 @@ export async function updateCodOrderStatus(id: string, input: unknown): Promise<
   const existing = await backend.getOrder(id);
   if (!existing) throw new StoreError("Order not found", 404);
 
-  const status = data.status !== undefined ? (data.status as CodOrderStatus) : existing.status;
-  if (!validStatuses.has(status)) throw new StoreError("Choose a valid order status");
+  let status: CodOrderStatus = normalizeOrderStatus(existing.status);
+  if (data.status !== undefined) {
+    const raw = typeof data.status === "string" ? data.status.trim().toLowerCase() : "";
+    if (!validStatuses.has(raw)) throw new StoreError("Choose a valid order status");
+    status = normalizeOrderStatus(raw);
+  }
 
   const courier = data.courier !== undefined ? textField(data.courier, "Courier", 80, false) || undefined : existing.courier;
   const trackingNumber = data.trackingNumber !== undefined

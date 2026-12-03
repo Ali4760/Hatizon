@@ -2,18 +2,17 @@
 
 import { MessageCircle, Save, ShoppingBag, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { formatPkr, type CodOrder, type CodOrderStatus } from "@/lib/commerce";
+import { formatPkr, normalizeOrderStatus, ORDER_STATUS_LABELS, ORDER_STATUS_LIST, type CodOrder, type CodOrderStatus } from "@/lib/commerce";
 import { buildCustomerStatusWhatsAppUrl } from "@/lib/whatsapp";
 import { errorText, managerApi } from "./manager-api";
-
-const statuses: CodOrderStatus[] = ["pending", "confirmed", "shipped", "delivered", "cancelled"];
 
 function OrderRow({ order, updated, deleted }: {
   order: CodOrder;
   updated: (order: CodOrder) => void;
   deleted: (id: string) => void;
 }) {
-  const [status, setStatus] = useState<CodOrderStatus>(order.status);
+  const initialStatus = normalizeOrderStatus(order.status);
+  const [status, setStatus] = useState<CodOrderStatus>(initialStatus);
   const [courier, setCourier] = useState(order.courier || "");
   const [trackingNumber, setTrackingNumber] = useState(order.trackingNumber || "");
   const [busy, setBusy] = useState(false);
@@ -25,12 +24,12 @@ function OrderRow({ order, updated, deleted }: {
   }, []);
 
   useEffect(() => {
-    setStatus(order.status);
+    setStatus(normalizeOrderStatus(order.status));
     setCourier(order.courier || "");
     setTrackingNumber(order.trackingNumber || "");
   }, [order.status, order.courier, order.trackingNumber]);
 
-  const dirty = status !== order.status || courier !== (order.courier || "") || trackingNumber !== (order.trackingNumber || "");
+  const dirty = status !== initialStatus || courier !== (order.courier || "") || trackingNumber !== (order.trackingNumber || "");
 
   async function save(nextStatus: CodOrderStatus = status) {
     setBusy(true);
@@ -94,7 +93,7 @@ function OrderRow({ order, updated, deleted }: {
             setStatus(next);
             if (!dirty) void save(next);
           }}>
-            {statuses.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
+            {ORDER_STATUS_LIST.map((entry) => <option key={entry} value={entry}>{ORDER_STATUS_LABELS[entry]}</option>)}
           </select>
           <input aria-label={`Courier for ${order.reference}`} placeholder="Courier (TCS, Leopards…)" value={courier} maxLength={80} disabled={busy} onChange={(event) => setCourier(event.target.value)} />
           <input aria-label={`Tracking number for ${order.reference}`} placeholder="Tracking #" value={trackingNumber} maxLength={120} disabled={busy} onChange={(event) => setTrackingNumber(event.target.value)} />

@@ -31,6 +31,13 @@ const config: NextConfig = {
         ],
       },
       {
+        source: "/orders/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
+      },
+      {
         source: "/track/:path*",
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },

@@ -1,9 +1,9 @@
-import { CheckCircle2, Clock, MessageCircle, Package, Truck, XCircle } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckoutBreadcrumb, CommerceNote, CommerceProductImage, formatPrice, OrderTotals } from "@/components/cart-ui";
-import type { CodOrderStatus } from "@/lib/commerce";
+import { OrderMilestoneSteps, OrderStatusBadge } from "@/components/order-status-badge";
 import { getPublicOrderByToken } from "@/lib/cod-orders";
 import { defaultWhatsAppNumber, whatsAppChatUrl } from "@/lib/whatsapp";
 import "../../cart/commerce.css";
@@ -15,27 +15,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const statusLabel: Record<CodOrderStatus, string> = {
-  pending: "Order received — awaiting confirmation",
-  confirmed: "Confirmed & packing",
-  shipped: "Dispatched with courier",
-  delivered: "Delivered",
-  cancelled: "Cancelled",
-};
-
-const steps: Array<{ key: CodOrderStatus; label: string }> = [
-  { key: "pending", label: "Received" },
-  { key: "confirmed", label: "Confirmed" },
-  { key: "shipped", label: "Shipped" },
-  { key: "delivered", label: "Delivered" },
-];
-
 export default async function OrderTrackPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const order = await getPublicOrderByToken(token);
   if (!order) notFound();
 
-  const stepIndex = steps.findIndex((step) => step.key === order.status);
   const whatsappHref = whatsAppChatUrl(
     process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || defaultWhatsAppNumber,
     `Hello Hatizon, I am checking on COD order ${order.reference}.`,
@@ -51,24 +35,8 @@ export default async function OrderTrackPage({ params }: { params: Promise<{ tok
 
       <div className="commerce-grid">
         <section className="commerce-panel commerce-progress-panel" aria-label="Delivery progress">
-          <span className={`commerce-order-status ${order.status === "delivered" ? "commerce-order-status-success" : order.status === "cancelled" ? "commerce-order-status-error" : ""}`}>
-            {order.status === "delivered" ? <CheckCircle2 size={16} aria-hidden="true" />
-              : order.status === "cancelled" ? <XCircle size={16} aria-hidden="true" />
-              : order.status === "shipped" ? <Truck size={16} aria-hidden="true" />
-              : order.status === "confirmed" ? <Package size={16} aria-hidden="true" />
-              : <Clock size={16} aria-hidden="true" />}
-            {statusLabel[order.status]}
-          </span>
-
-          {order.status !== "cancelled" && (
-            <ol className="commerce-track-steps" aria-label="Order milestones">
-              {steps.map((step, index) => (
-                <li key={step.key} className={index <= stepIndex ? "done" : ""}>
-                  <strong>{step.label}</strong>
-                </li>
-              ))}
-            </ol>
-          )}
+          <OrderStatusBadge status={order.status} />
+          <OrderMilestoneSteps status={order.status} />
 
           <dl className="commerce-status-details">
             <div><dt>Reference</dt><dd><strong>{order.reference}</strong></dd></div>
@@ -84,7 +52,7 @@ export default async function OrderTrackPage({ params }: { params: Promise<{ tok
             <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="commerce-button commerce-button-primary">
               <MessageCircle size={18} aria-hidden="true" /> Contact WhatsApp
             </a>
-            <Link href="/track" className="commerce-button">Look up another order</Link>
+            <Link href="/orders" className="commerce-button">View all orders</Link>
           </div>
         </section>
 

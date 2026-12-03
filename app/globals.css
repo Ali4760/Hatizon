@@ -229,6 +229,7 @@ button:disabled { cursor: not-allowed; }
   .product-card-details { padding: 10px; }
 }
 @media (max-width: 650px) {
+  .header-actions { gap: 13px; }
   .product-card-buttons { flex-direction: column; }
   .store-container { width: calc(100% - 24px); }
   .store-notice { min-height: 33px; font-size: .75rem; }

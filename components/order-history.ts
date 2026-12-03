@@ -5,7 +5,14 @@ export interface SavedLocalOrder {
   createdAt: string;
 }
 
+export interface SavedGuestSession {
+  token: string;
+  name: string;
+  phone: string;
+}
+
 const STORAGE_KEY = "hatizon-orders-v1";
+const GUEST_STORAGE_KEY = "hatizon-guest-session-v1";
 
 export function readLocalOrders(): SavedLocalOrder[] {
   try {
@@ -26,6 +33,34 @@ export function saveLocalOrder(order: SavedLocalOrder) {
     const current = readLocalOrders().filter((entry) => entry.reference !== order.reference);
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify([order, ...current].slice(0, 12)));
   } catch {
-    // Tracking still works by Reference + Mobile Number when storage is blocked.
+    // Orders remain accessible via Reference + Mobile Number lookup when storage is blocked.
+  }
+}
+
+export function readGuestSession(): SavedGuestSession | null {
+  try {
+    const raw = window.localStorage.getItem(GUEST_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      typeof (parsed as SavedGuestSession).token === "string" &&
+      typeof (parsed as SavedGuestSession).name === "string" &&
+      typeof (parsed as SavedGuestSession).phone === "string"
+    ) {
+      return parsed as SavedGuestSession;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveGuestSession(session: SavedGuestSession) {
+  try {
+    window.localStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // HttpOnly cookie continues to identify this anonymous customer session.
   }
 }

@@ -6,7 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { CartQuote, CodOrder } from "@/lib/commerce";
 import { CART_QUANTITY_LIMIT, useCart } from "@/components/cart-state";
 import { CheckoutBreadcrumb, CommerceNote, CommerceProductImage, EmptyCart, formatPrice, OrderTotals, readDeliveryCity, rememberDeliveryCity } from "@/components/cart-ui";
-import { saveLocalOrder } from "@/components/order-history";
+import { saveGuestSession, readGuestSession, saveLocalOrder } from "@/components/order-history";
 import { buildWhatsAppUrl, defaultWhatsAppNumber } from "@/lib/whatsapp";
 
 type QuoteResult = { key: string; quote?: CartQuote; error?: string };
@@ -31,6 +31,21 @@ export function CartPage() {
 
   useEffect(() => {
     setCity(readDeliveryCity());
+    const guest = readGuestSession();
+    if (guest) {
+      setName((current) => current || guest.name);
+      setPhone((current) => current || guest.phone);
+      return;
+    }
+    fetch("/api/orders")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (body?.profile) {
+          setName((current) => current || body.profile.name || "");
+          setPhone((current) => current || body.profile.phone || "");
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -73,9 +88,13 @@ export function CartPage() {
     setSubmitting(true);
     setSubmitError("");
     try {
+      const existingGuest = readGuestSession();
       const response = await fetch("/api/cod-orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(existingGuest?.token ? { "x-hatizon-guest": existingGuest.token } : {}),
+        },
         body: JSON.stringify({
           items: lines.map(({ sku, quantity }) => ({ sku, quantity })),
           customer: { name, phone, city, address, notes },
@@ -87,6 +106,13 @@ export function CartPage() {
         return;
       }
       const order = body.order as CodOrder;
+      if (typeof body.guestToken === "string" && body.guestToken) {
+        saveGuestSession({
+          token: body.guestToken,
+          name: order.customer.name,
+          phone: order.customer.phone,
+        });
+      }
       if (order.trackingToken) {
         saveLocalOrder({ reference: order.reference, token: order.trackingToken, total: order.quote.total, createdAt: order.createdAt });
       }
@@ -125,12 +151,10 @@ export function CartPage() {
           </dl>
           <CommerceNote>Ping support on WhatsApp about your order for faster delivery.</CommerceNote>
           <div className="commerce-action-row">
-            {placedOrder.trackingToken && (
-              <Link href={`/track/${encodeURIComponent(placedOrder.trackingToken)}`} className="commerce-button commerce-button-primary">
-                Track your order
-              </Link>
-            )}
-            <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={placedOrder.trackingToken ? "commerce-button" : "commerce-button commerce-button-primary"}>
+            <Link href="/orders" className="commerce-button commerce-button-primary">
+              View my orders
+            </Link>
+            <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="commerce-button">
               <MessageCircle size={18} aria-hidden="true" /> Contact WhatsApp
             </a>
             <Link href="/shop" className="commerce-button">Continue shopping</Link>

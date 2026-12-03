@@ -1,4 +1,4 @@
-import { formatPkr, type CartQuote, type CodOrder, type CodOrderStatus } from "./commerce";
+import { formatPkr, normalizeOrderStatus, type CartQuote, type CodOrder, type CodOrderStatus } from "./commerce";
 
 export const defaultWhatsAppNumber = "923488298302";
 
@@ -51,18 +51,20 @@ export function whatsAppChatUrl(number: string, text = "Hello Hatizon, I have a 
 }
 
 const statusLine: Record<CodOrderStatus, string> = {
-  pending: "has been received and is pending confirmation",
-  confirmed: "is confirmed and being packed",
-  shipped: "has been dispatched",
+  in_process: "is in process",
+  packed: "has been packed and is ready for dispatch",
+  in_transit: "is in transit",
+  out_for_delivery: "is out for delivery today",
   delivered: "has arrived / been delivered",
   cancelled: "has been cancelled",
 };
 
 export function buildCustomerStatusWhatsAppUrl(order: CodOrder, origin = "") {
   const phone = digitsOnly(order.customer.phone);
+  const status = normalizeOrderStatus(order.status);
   const trackUrl = origin && order.trackingToken ? `${origin.replace(/\/$/, "")}/track/${order.trackingToken}` : "";
   const lines = [
-    `Hello ${order.customer.name}, your Hatizon order *${order.reference}* ${statusLine[order.status]}.`,
+    `Hello ${order.customer.name}, your Hatizon order *${order.reference}* ${statusLine[status]}.`,
     ...(order.courier || order.trackingNumber
       ? [`Courier: ${order.courier || "Standard"}${order.trackingNumber ? ` · Tracking: ${order.trackingNumber}` : ""}`]
       : []),

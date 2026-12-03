@@ -41,6 +41,7 @@ export interface CatalogBackend {
   getSetting(name: string): Promise<unknown | null>;
   putSetting(name: string, value: unknown): Promise<void>;
   listOrders(): Promise<CodOrder[]>;
+  listOrdersByCustomerId(customerId: string): Promise<CodOrder[]>;
   getOrder(id: string): Promise<CodOrder | null>;
   getOrderByToken(token: string): Promise<CodOrder | null>;
   findOrderByReference(reference: string): Promise<CodOrder | null>;
@@ -85,6 +86,11 @@ async function firestoreBackend(): Promise<CatalogBackend> {
     },
     async listOrders() {
       const snapshot = await orders.get();
+      return snapshot.docs.map((doc) => doc.data() as CodOrder)
+        .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    },
+    async listOrdersByCustomerId(customerId) {
+      const snapshot = await orders.where("customerId", "==", customerId).get();
       return snapshot.docs.map((doc) => doc.data() as CodOrder)
         .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
     },
@@ -142,6 +148,12 @@ function memoryBackend(): CatalogBackend {
     async putSetting(name, value) { values.set(name, structuredClone(value)); },
     async listOrders() {
       return [...orders.values()].map((order) => structuredClone(order))
+        .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    },
+    async listOrdersByCustomerId(customerId) {
+      return [...orders.values()]
+        .filter((order) => order.customerId === customerId)
+        .map((order) => structuredClone(order))
         .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
     },
     async getOrder(id) { return orders.has(id) ? structuredClone(orders.get(id)!) : null; },
