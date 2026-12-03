@@ -7,6 +7,11 @@
   height: 42px;
   color: inherit;
   flex: 0 0 auto;
+  transition: transform .1s ease, background-color .14s ease;
+}
+
+.cart-badge:active {
+  transform: scale(.94);
 }
 
 .cart-badge > span {
@@ -23,6 +28,12 @@
   font-weight: 700;
   line-height: 17px;
   text-align: center;
+  animation: hz-badge-pop .18s cubic-bezier(.2, .9, .3, 1.2);
+}
+
+@keyframes hz-badge-pop {
+  from { transform: scale(.7); opacity: .5; }
+  to { transform: scale(1); opacity: 1; }
 }
 
 .cart-add-button {
@@ -39,10 +50,16 @@
   font: inherit;
   font-weight: 650;
   cursor: pointer;
+  transition: transform .1s ease, background-color .14s ease, border-color .14s ease, box-shadow .14s ease;
 }
 
 .cart-add-button:not(:disabled):hover {
   background: #4637d7;
+  box-shadow: 0 4px 12px rgba(70, 55, 215, .24);
+}
+
+.cart-add-button:not(:disabled):active {
+  transform: scale(.97);
 }
 
 .cart-add-button:disabled {

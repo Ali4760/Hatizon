@@ -2,14 +2,24 @@
 
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { gymCategories, gymCategoryName, shopLink, techCategories, techCategoryName } from "@/lib/storefront";
 
 type MenuKey = "gym" | "tech" | null;
 
 export function CategoryNav({ extraCategories = [] }: { extraCategories?: string[] }) {
+  const pathname = usePathname();
   const [open, setOpen] = useState<MenuKey>(null);
   const navRef = useRef<HTMLElement>(null);
+
+  const hideCategoryBar =
+    pathname === "/cart" ||
+    pathname.startsWith("/cart/") ||
+    pathname === "/orders" ||
+    pathname.startsWith("/orders/") ||
+    pathname === "/track" ||
+    pathname.startsWith("/track/");
 
   useEffect(() => {
     function onPointerDown(event: PointerEvent) {
@@ -25,6 +35,8 @@ export function CategoryNav({ extraCategories = [] }: { extraCategories?: string
       document.removeEventListener("keydown", onKeyDown);
     };
   }, []);
+
+  if (hideCategoryBar) return null;
 
   const techItems = [...techCategories.map(({ name }) => name), ...extraCategories];
 

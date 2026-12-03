@@ -165,6 +165,12 @@ export interface CartQuote {
   discount?: number;
 }
 
+export function isValidPakistaniPhone(raw: string): boolean {
+  const digits = raw.trim().replace(/[()\s-]/g, "");
+  const local = digits.replace(/^\+92/, "0");
+  return /^03\d{9}$/.test(local);
+}
+
 export function formatPkr(minorUnits: number) {
   const rupees = new Intl.NumberFormat("en-PK", {
     minimumFractionDigits: Number.isInteger(minorUnits / 100) ? 0 : 2,

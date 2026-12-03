@@ -3,13 +3,14 @@
 import { CheckCircle2, MessageCircle, Minus, Plus, Trash2, Truck } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
-import type { CartQuote, CodOrder } from "@/lib/commerce";
+import { isValidPakistaniPhone, type CartQuote, type CodOrder } from "@/lib/commerce";
 import { CART_QUANTITY_LIMIT, useCart } from "@/components/cart-state";
 import { CheckoutBreadcrumb, CommerceNote, CommerceProductImage, EmptyCart, formatPrice, OrderTotals, readDeliveryCity, rememberDeliveryCity } from "@/components/cart-ui";
-import { saveGuestSession, readGuestSession, saveLocalOrder } from "@/components/order-history";
+import { invalidInputClass, readGuestSession, saveGuestSession, saveLocalOrder } from "@/components/order-history";
 import { buildWhatsAppUrl, defaultWhatsAppNumber } from "@/lib/whatsapp";
 
 type QuoteResult = { key: string; quote?: CartQuote; error?: string };
+type BookingField = "name" | "phone" | "city" | "address";
 
 const FORM_ID = "hatizon-cod-booking";
 
@@ -23,6 +24,8 @@ export function CartPage() {
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<BookingField, string>>>({});
+  const [shakeTick, setShakeTick] = useState(0);
   const [placedOrder, setPlacedOrder] = useState<CodOrder | null>(null);
 
   const key = JSON.stringify({ items: lines.map(({ sku, quantity }) => ({ sku, quantity })), city: city.trim() || undefined });
@@ -82,9 +85,35 @@ export function CartPage() {
   const estimatedSubtotal = lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
   const changedPrice = quote?.items.some((item) => item.unitPrice !== lines.find((line) => line.sku === item.sku)?.unitPrice);
 
+  function clearFieldError(field: BookingField) {
+    setFieldErrors((current) => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  }
+
   async function submitCodOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!quote || submitting) return;
+
+    const nextErrors: Partial<Record<BookingField, string>> = {};
+    if (!name.trim()) nextErrors.name = "Enter your full name";
+    if (!isValidPakistaniPhone(phone)) nextErrors.phone = "Enter a valid Pakistani mobile number (e.g. 03001234567)";
+    if (!city.trim()) nextErrors.city = "Enter your delivery city";
+    if (address.trim().length < 5) nextErrors.address = "Enter your complete delivery address";
+
+    const firstInvalid = (["name", "phone", "city", "address"] as BookingField[]).find((field) => nextErrors[field]);
+    if (firstInvalid) {
+      setFieldErrors(nextErrors);
+      setSubmitError(nextErrors[firstInvalid] || "Please check the highlighted delivery details.");
+      setShakeTick((tick) => tick + 1);
+      document.getElementById(`cod-${firstInvalid}`)?.focus();
+      return;
+    }
+
+    setFieldErrors({});
     setSubmitting(true);
     setSubmitError("");
     try {
@@ -102,7 +131,15 @@ export function CartPage() {
       });
       const body = await response.json().catch(() => null);
       if (!response.ok || !body?.order) {
-        setSubmitError(body?.error || "Could not place your COD order. Please check your details and try again.");
+        const message = body?.error || "Could not place your COD order. Please check your details and try again.";
+        const serverErrors: Partial<Record<BookingField, string>> = {};
+        if (/mobile|phone/i.test(message)) serverErrors.phone = message;
+        else if (/address/i.test(message)) serverErrors.address = message;
+        else if (/city/i.test(message)) serverErrors.city = message;
+        else if (/name/i.test(message)) serverErrors.name = message;
+        setFieldErrors(serverErrors);
+        setSubmitError(message);
+        setShakeTick((tick) => tick + 1);
         return;
       }
       const order = body.order as CodOrder;
@@ -208,21 +245,24 @@ export function CartPage() {
             </section>
 
             <section className="commerce-panel" aria-label="Cash on Delivery details">
-              <form id={FORM_ID} className="commerce-form" onSubmit={(event) => void submitCodOrder(event)}>
+              <form id={FORM_ID} className="commerce-form" noValidate onSubmit={(event) => void submitCodOrder(event)}>
                 <fieldset className="commerce-fields">
                   <legend>Delivery & COD order booking</legend>
                   <div className="commerce-fields-grid">
                     <div className="commerce-field">
                       <label htmlFor="cod-name">Full name *</label>
-                      <input id="cod-name" name="name" autoComplete="name" required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder="Your full name" />
+                      <input id="cod-name" name="name" autoComplete="name" required maxLength={120} className={invalidInputClass(Boolean(fieldErrors.name), shakeTick)} aria-invalid={Boolean(fieldErrors.name)} value={name} onChange={(event) => { setName(event.target.value); clearFieldError("name"); }} placeholder="Your full name" />
+                      {fieldErrors.name && <span className="commerce-field-error" role="alert">{fieldErrors.name}</span>}
                     </div>
                     <div className="commerce-field">
                       <label htmlFor="cod-phone">Mobile number *</label>
-                      <input id="cod-phone" name="phone" type="tel" autoComplete="tel" required maxLength={30} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="03XX-XXXXXXX" />
+                      <input id="cod-phone" name="phone" type="tel" autoComplete="tel" required maxLength={30} className={invalidInputClass(Boolean(fieldErrors.phone), shakeTick)} aria-invalid={Boolean(fieldErrors.phone)} value={phone} onChange={(event) => { setPhone(event.target.value); clearFieldError("phone"); }} placeholder="03XX-XXXXXXX" />
+                      {fieldErrors.phone && <span className="commerce-field-error" role="alert">{fieldErrors.phone}</span>}
                     </div>
                     <div className="commerce-field">
                       <label htmlFor="cod-city">Delivery city *</label>
-                      <input id="cod-city" name="city" autoComplete="address-level2" required maxLength={100} value={city} onChange={(event) => { setCity(event.target.value); rememberDeliveryCity(event.target.value); }} placeholder="Karachi, Lahore, Islamabad…" />
+                      <input id="cod-city" name="city" autoComplete="address-level2" required maxLength={100} className={invalidInputClass(Boolean(fieldErrors.city), shakeTick)} aria-invalid={Boolean(fieldErrors.city)} value={city} onChange={(event) => { setCity(event.target.value); rememberDeliveryCity(event.target.value); clearFieldError("city"); }} placeholder="Karachi, Lahore, Islamabad…" />
+                      {fieldErrors.city && <span className="commerce-field-error" role="alert">{fieldErrors.city}</span>}
                     </div>
                     <div className="commerce-field">
                       <label htmlFor="cod-payment">Payment method</label>
@@ -230,7 +270,8 @@ export function CartPage() {
                     </div>
                     <div className="commerce-field commerce-field-wide">
                       <label htmlFor="cod-address">Complete delivery address *</label>
-                      <textarea id="cod-address" name="address" autoComplete="street-address" required rows={2} maxLength={350} value={address} onChange={(event) => setAddress(event.target.value)} placeholder="House / flat, street, sector or area, landmark" />
+                      <textarea id="cod-address" name="address" autoComplete="street-address" required rows={2} maxLength={350} className={invalidInputClass(Boolean(fieldErrors.address), shakeTick)} aria-invalid={Boolean(fieldErrors.address)} value={address} onChange={(event) => { setAddress(event.target.value); clearFieldError("address"); }} placeholder="House / flat, street, sector or area, landmark" />
+                      {fieldErrors.address && <span className="commerce-field-error" role="alert">{fieldErrors.address}</span>}
                     </div>
                     <div className="commerce-field commerce-field-wide">
                       <label htmlFor="cod-notes">Delivery note (optional)</label>

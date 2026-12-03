@@ -64,3 +64,8 @@ export function saveGuestSession(session: SavedGuestSession) {
     // HttpOnly cookie continues to identify this anonymous customer session.
   }
 }
+
+export function invalidInputClass(hasError: boolean, shakeTick: number): string {
+  if (!hasError) return "";
+  return shakeTick % 2 === 0 ? "commerce-input-invalid commerce-shake-a" : "commerce-input-invalid commerce-shake-b";
+}

@@ -4,9 +4,9 @@ import { MessageCircle, Package, Search, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import type { PublicTrackOrder } from "@/lib/commerce";
+import { isValidPakistaniPhone, type PublicTrackOrder } from "@/lib/commerce";
 import { CheckoutBreadcrumb, CommerceNote, CommerceProductImage, formatPrice } from "@/components/cart-ui";
-import { readGuestSession, readLocalOrders, saveLocalOrder, type SavedLocalOrder } from "@/components/order-history";
+import { invalidInputClass, readGuestSession, readLocalOrders, saveLocalOrder, type SavedLocalOrder } from "@/components/order-history";
 import { OrderMilestoneSteps, OrderStatusBadge } from "@/components/order-status-badge";
 import { defaultWhatsAppNumber, whatsAppChatUrl } from "@/lib/whatsapp";
 
@@ -26,6 +26,8 @@ export function OrdersView({
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{ reference?: string; phone?: string }>({});
+  const [shakeTick, setShakeTick] = useState(0);
 
   const whatsappNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || defaultWhatsAppNumber;
 
@@ -67,6 +69,18 @@ export function OrdersView({
 
   async function lookupSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const nextErrors: { reference?: string; phone?: string } = {};
+    if (!/^HTZ-[A-F0-9]{6,12}$/i.test(reference.trim())) nextErrors.reference = "Enter a valid order reference (e.g. HTZ-3F8A12)";
+    if (!isValidPakistaniPhone(phone)) nextErrors.phone = "Enter a valid Pakistani mobile number (e.g. 03001234567)";
+    if (nextErrors.reference || nextErrors.phone) {
+      setFieldErrors(nextErrors);
+      setError(nextErrors.reference || nextErrors.phone || "");
+      setShakeTick((tick) => tick + 1);
+      document.getElementById(nextErrors.reference ? "track-ref" : "track-phone")?.focus();
+      return;
+    }
+
+    setFieldErrors({});
     setBusy(true);
     setError("");
     try {
@@ -78,6 +92,8 @@ export function OrdersView({
       const body = await response.json().catch(() => null);
       if (!response.ok || !body?.order) {
         setError(body?.error || "We could not find an order matching those details.");
+        setFieldErrors({ reference: " ", phone: " " });
+        setShakeTick((tick) => tick + 1);
         return;
       }
       const order = body.order as PublicTrackOrder;
@@ -202,14 +218,16 @@ export function OrdersView({
           <h2>Find another order</h2>
           <p>Ordered from a different phone? Enter your reference (e.g. <code>HTZ-3F8A12</code>) and mobile number.</p>
           {error && <CommerceNote error>{error}</CommerceNote>}
-          <form onSubmit={(event) => void lookupSubmit(event)}>
+          <form noValidate onSubmit={(event) => void lookupSubmit(event)}>
             <div className="commerce-field">
               <label htmlFor="track-ref">Order reference *</label>
-              <input id="track-ref" name="reference" required maxLength={32} value={reference} onChange={(event) => setReference(event.target.value)} placeholder="HTZ-3F8A12" />
+              <input id="track-ref" name="reference" required maxLength={32} className={invalidInputClass(Boolean(fieldErrors.reference), shakeTick)} aria-invalid={Boolean(fieldErrors.reference)} value={reference} onChange={(event) => { setReference(event.target.value); setFieldErrors((c) => ({ ...c, reference: undefined })); }} placeholder="HTZ-3F8A12" />
+              {fieldErrors.reference?.trim() && <span className="commerce-field-error" role="alert">{fieldErrors.reference}</span>}
             </div>
             <div className="commerce-field">
               <label htmlFor="track-phone">Mobile number *</label>
-              <input id="track-phone" name="phone" type="tel" required maxLength={30} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="03XX-XXXXXXX" />
+              <input id="track-phone" name="phone" type="tel" required maxLength={30} className={invalidInputClass(Boolean(fieldErrors.phone), shakeTick)} aria-invalid={Boolean(fieldErrors.phone)} value={phone} onChange={(event) => { setPhone(event.target.value); setFieldErrors((c) => ({ ...c, phone: undefined })); }} placeholder="03XX-XXXXXXX" />
+              {fieldErrors.phone?.trim() && <span className="commerce-field-error" role="alert">{fieldErrors.phone}</span>}
             </div>
             <button type="submit" className="commerce-button commerce-button-primary" disabled={busy}>
               <Search size={18} aria-hidden="true" /> {busy ? "Checking…" : "Find order"}
