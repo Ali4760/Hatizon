@@ -54,18 +54,21 @@ export function CategoryNav({ extraCategories = [] }: { extraCategories?: string
           >
             {gymCategoryName} <ChevronDown size={15} aria-hidden="true" />
           </button>
-          {open === "gym" && (
-            <div className="nav-dropdown-menu" role="menu">
-              <Link href={shopLink(gymCategoryName)} className="nav-dropdown-all" role="menuitem" onClick={() => setOpen(null)}>
-                All {gymCategoryName}
+          <div
+            className="nav-dropdown-menu"
+            role="menu"
+            data-open={open === "gym" ? "true" : "false"}
+            aria-hidden={open !== "gym"}
+          >
+            <Link href={shopLink(gymCategoryName)} className="nav-dropdown-all" role="menuitem" tabIndex={open === "gym" ? 0 : -1} onClick={() => setOpen(null)}>
+              All {gymCategoryName}
+            </Link>
+            {gymCategories.map((category) => (
+              <Link key={category.name} href={shopLink(category.name)} role="menuitem" tabIndex={open === "gym" ? 0 : -1} onClick={() => setOpen(null)}>
+                {category.name}
               </Link>
-              {gymCategories.map((category) => (
-                <Link key={category.name} href={shopLink(category.name)} role="menuitem" onClick={() => setOpen(null)}>
-                  {category.name}
-                </Link>
-              ))}
-            </div>
-          )}
+            ))}
+          </div>
         </div>
 
         <div className="nav-dropdown">
@@ -77,18 +80,21 @@ export function CategoryNav({ extraCategories = [] }: { extraCategories?: string
           >
             {techCategoryName} <ChevronDown size={15} aria-hidden="true" />
           </button>
-          {open === "tech" && (
-            <div className="nav-dropdown-menu nav-dropdown-menu-right" role="menu">
-              <Link href={shopLink(techCategoryName)} className="nav-dropdown-all" role="menuitem" onClick={() => setOpen(null)}>
-                All {techCategoryName}
+          <div
+            className="nav-dropdown-menu nav-dropdown-menu-right"
+            role="menu"
+            data-open={open === "tech" ? "true" : "false"}
+            aria-hidden={open !== "tech"}
+          >
+            <Link href={shopLink(techCategoryName)} className="nav-dropdown-all" role="menuitem" tabIndex={open === "tech" ? 0 : -1} onClick={() => setOpen(null)}>
+              All {techCategoryName}
+            </Link>
+            {techItems.map((name) => (
+              <Link key={name} href={shopLink(name)} role="menuitem" tabIndex={open === "tech" ? 0 : -1} onClick={() => setOpen(null)}>
+                {name}
               </Link>
-              {techItems.map((name) => (
-                <Link key={name} href={shopLink(name)} role="menuitem" onClick={() => setOpen(null)}>
-                  {name}
-                </Link>
-              ))}
-            </div>
-          )}
+            ))}
+          </div>
         </div>
       </div>
     </nav>
