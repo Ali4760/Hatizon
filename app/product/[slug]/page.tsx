@@ -7,7 +7,9 @@ import { ProductCard } from "@/components/product-card";
 import { DeliveryEstimator, ProductDescription, ProductGallery, ProductPurchase } from "@/components/product-detail";
 import { getDeliveryZones, getOtherCityDelivery } from "@/lib/delivery";
 import { getProduct, listProducts } from "@/lib/store";
-import { shopLink } from "@/lib/storefront";
+import { gymCategoryName, matchesShopCategory, shopLink, techCategoryName } from "@/lib/storefront";
+import { searchScore } from "@/lib/catalog-policy";
+import type { Product } from "@/lib/commerce";
 
 export const dynamic = "force-dynamic";
 const findProduct = cache(getProduct);
@@ -24,12 +26,45 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
+function pickRelatedProducts(product: Product, allProducts: Product[], limit = 4): { items: Product[]; exactCategoryOnly: boolean } {
+  const sameCollection = (item: Product) =>
+    (matchesShopCategory(product.category, gymCategoryName) && matchesShopCategory(item.category, gymCategoryName)) ||
+    (matchesShopCategory(product.category, techCategoryName) && matchesShopCategory(item.category, techCategoryName));
+
+  const categoryTokens = product.category
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((token) => token.length >= 3)
+    .slice(0, 4);
+  const titleTokens = product.name
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((token) => token.length >= 4)
+    .slice(0, 4);
+
+  const scored = allProducts
+    .filter((item) => item.id !== product.id)
+    .map((item) => {
+      const exactCategory = matchesShopCategory(item.category, product.category);
+      const collectionMatch = sameCollection(item);
+      const categoryOverlap = categoryTokens.reduce((sum, token) => sum + searchScore(item, token), 0);
+      const titleOverlap = titleTokens.reduce((sum, token) => sum + searchScore(item, token), 0);
+      const relevance = (exactCategory ? 200 : 0) + (collectionMatch ? 80 : 0) + categoryOverlap * 5 + titleOverlap * 2;
+      const inStockBonus = relevance > 0 && item.variants.some((v) => v.stock > 0) ? 10 : 0;
+      return { item, exactCategory, score: relevance + inStockBonus };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  const items = scored.slice(0, limit).map((entry) => entry.item);
+  const exactCategoryOnly = scored.slice(0, limit).some((entry) => entry.exactCategory);
+  return { items, exactCategoryOnly };
+}
+
 export default async function ProductPage({ params }: Props) {
   const { slug } = await params;
   const product = await findProduct(slug);
   if (!product) notFound();
 
-  const related = (await listProducts()).filter((item) => item.category === product.category && item.id !== product.id).slice(0, 4);
+  const { items: related, exactCategoryOnly } = pickRelatedProducts(product, await listProducts(), 4);
   const zoneList = getDeliveryZones();
   const specifications = Object.entries(product.specs);
   const origin = process.env.HAZITON_PUBLIC_URL;
@@ -58,7 +93,7 @@ export default async function ProductPage({ params }: Props) {
         <div className="detail-main">
           <Link href={shopLink(product.category)} className="detail-category">{product.category}</Link>
           <h1>{product.name}</h1>
-          <ProductPurchase name={product.name} variants={product.variants} image={product.images[0]} />
+          <ProductPurchase name={product.name} variants={product.variants} image={product.images[0]} images={product.images} />
           <ProductDescription description={product.description} />
           <DeliveryEstimator zones={zoneList} otherCity={getOtherCityDelivery()} freeDelivery={product.freeDelivery} />
           <p className="detail-warranty"><ShieldCheck size={20} aria-hidden="true" /><span>{product.warranty} <Link href="/help/returns">Returns and warranty</Link></span></p>
@@ -67,7 +102,12 @@ export default async function ProductPage({ params }: Props) {
       {specifications.length > 0 && <section className="product-specs" aria-labelledby="specifications">
         <h2 id="specifications">Specifications</h2><dl>{specifications.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
       </section>}
-      {related.length > 0 && <section className="related-products" aria-labelledby="related"><h2 id="related">More in {product.category}</h2><div className="product-grid">{related.map((item) => <ProductCard product={item} key={item.id} />)}</div></section>}
+      {related.length > 0 && (
+        <section className="related-products" aria-labelledby="related">
+          <h2 id="related">{exactCategoryOnly ? `More in ${product.category}` : "Recommended similar products"}</h2>
+          <div className="product-grid">{related.map((item) => <ProductCard product={item} key={item.id} />)}</div>
+        </section>
+      )}
     </main>
   );
 }

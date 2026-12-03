@@ -18,17 +18,19 @@ export function ProductGallery({ images, name }: { images: string[]; name: strin
       </div>
       {images.length > 1 && <div className="detail-thumbnails" aria-label="Product photos">
         {images.map((src, index) => <button key={src + index} type="button" aria-label={`Show photo ${index + 1}`} aria-pressed={index === active} onClick={() => setActive(index)}>
-          <CatalogImage src={src} alt="" fill sizes="64px" />
+          <CatalogImage src={src} alt="" fill sizes="44px" />
         </button>)}
       </div>}
     </div>
   );
 }
 
-export function ProductPurchase({ variants, name, image }: { variants: Variant[]; name: string; image?: string }) {
+export function ProductPurchase({ variants, name, image, images = [] }: { variants: Variant[]; name: string; image?: string; images?: string[] }) {
   const [selected, setSelected] = useState((variants.find((variant) => variant.stock > 0) ?? variants[0])?.sku);
   const variant = variants.find((entry) => entry.sku === selected) ?? variants[0];
   if (!variant) return <p className="store-muted">Currently unavailable</p>;
+
+  const showVariantThumbs = variants.length > 1 && images.length > 1;
 
   return (
     <div>
@@ -40,9 +42,14 @@ export function ProductPurchase({ variants, name, image }: { variants: Variant[]
       {variants.length > 1 && <fieldset className="variant-options">
         <legend>Options</legend>
         <div className="variant-option-row">
-          {variants.map((entry) => <button type="button" key={entry.sku} aria-pressed={entry.sku === variant.sku} onClick={() => setSelected(entry.sku)}>
-            {entry.name}{entry.stock === 0 ? " · Sold out" : ""}
-          </button>)}
+          {variants.map((entry, idx) => (
+            <button type="button" key={entry.sku} aria-pressed={entry.sku === variant.sku} onClick={() => setSelected(entry.sku)}>
+              {showVariantThumbs && images[idx] && (
+                <CatalogImage src={images[idx]} alt="" width={22} height={22} className="variant-swatch" />
+              )}
+              <span>{entry.name}{entry.stock === 0 ? " · Sold out" : ""}</span>
+            </button>
+          ))}
         </div>
       </fieldset>}
       <div className="detail-buy-actions"><AddToCartButton className="store-button store-button-quiet detail-add-button" disabled={variant.stock === 0} item={{ sku: variant.sku, name, image, variant: variant.name, unitPrice: variant.price }}>
