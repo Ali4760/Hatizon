@@ -31,13 +31,16 @@ export async function POST(request: Request) {
   const photoUrls = [...new Set(preview.drafts.flatMap(({ photoSources }) => photoSources))];
   const directImages = source === "markaz";
   const approvedUrls = photoUrls.filter((url) => directImages ? Boolean(markazImageUrl(url)) : photoSourceAllowed(url));
+  const rejectedUrls = photoUrls.filter((url) => !(directImages ? markazImageUrl(url) : photoSourceAllowed(url))).slice(0, 5);
   if (mode === "preview") {
     return NextResponse.json({
       products: preview.drafts.map(({ product, photoSources }) => ({ name: product.name, variants: product.variants.length,
-        images: photoSources.length, price: product.variants[0].price })),
+        images: photoSources.filter((url) => directImages ? Boolean(markazImageUrl(url)) : photoSourceAllowed(url)).length,
+        price: product.variants[0].price })),
       warnings: preview.warnings,
       approvedImages: approvedUrls.length,
       imageCount: photoUrls.length,
+      rejectedUrls,
       imageMode: directImages ? "direct" : "download",
     });
   }

@@ -100,9 +100,25 @@ function checkWorkbookArchive(bytes: Buffer) {
   if (offset !== end) throw new Error("Invalid XLSX archive entries.");
 }
 
+function cellText(value: ExcelJS.CellValue): string {
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  if (value && typeof value === "object") {
+    if ("hyperlink" in value && typeof value.hyperlink === "string" && value.hyperlink.trim()) return value.hyperlink;
+    if ("text" in value) {
+      if (typeof value.text === "string") return value.text;
+      if (value.text && typeof value.text === "object" && "richText" in value.text) {
+        return (value.text as { richText: Array<{ text: string }> }).richText.map((item) => item.text).join("");
+      }
+    }
+    if ("richText" in value && Array.isArray(value.richText)) return value.richText.map((item) => item.text).join("");
+    if ("result" in value && (typeof value.result === "string" || typeof value.result === "number")) return String(value.result);
+  }
+  return "";
+}
+
 async function readRows(filename: string, bytes: Buffer) {
   if (!bytes.length || bytes.length > maxSupplierFileBytes) throw new Error("Use a CSV or XLSX file under 2 MB.");
-  if (/\.csv$/i.test(filename)) return csvRows(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  if (/\.csv$/i.test(filename)) return csvRows(new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/, ""));
   if (!/\.xlsx$/i.test(filename)) throw new Error("Choose a CSV or XLSX file.");
   checkWorkbookArchive(bytes);
   const workbook = new ExcelJS.Workbook();
@@ -113,13 +129,7 @@ async function readRows(filename: string, bytes: Buffer) {
   }
 
   return Array.from({ length: sheet.rowCount }, (_, rowIndex) => {
-    return Array.from({ length: sheet.columnCount }, (_, columnIndex) => {
-      const value = sheet.getRow(rowIndex + 1).getCell(columnIndex + 1).value;
-      if (typeof value === "string" || typeof value === "number") return String(value);
-      if (value && typeof value === "object" && "hyperlink" in value) return value.text;
-      if (value && typeof value === "object" && "richText" in value) return value.richText.map((item) => item.text).join("");
-      return "";
-    });
+    return Array.from({ length: sheet.columnCount }, (_, columnIndex) => cellText(sheet.getRow(rowIndex + 1).getCell(columnIndex + 1).value));
   });
 }
 
@@ -177,6 +187,15 @@ function slugPart(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
+function findPhotoColumns(header: string[]) {
+  const exactNames = new Set(["imagesrc", "imageurl", "imageurls", "images", "photourl", "photourls", "photos", "variantimage", "image", "picture", "productimage", "productimages"]);
+  const found: number[] = [];
+  header.forEach((col, index) => {
+    if (exactNames.has(col) || /^(?:image|photo|img|picture)\d*$/.test(col)) found.push(index);
+  });
+  return found;
+}
+
 export async function parseSupplierUpload(filename: string, bytes: Buffer, source: "markaz" | "supplier"): Promise<SupplierPreview> {
   const rows = await readRows(filename, bytes);
   const header = rows.shift()?.map(normalize) ?? [];
@@ -193,7 +212,7 @@ export async function parseSupplierUpload(filename: string, bytes: Buffer, sourc
     warranty: indexOf("Warranty"),
     options: [indexOf("Variant name", "Variant", "Option1 Value", "Attribute 1 value(s)"),
       indexOf("Option2 Value", "Attribute 2 value(s)"), indexOf("Option3 Value", "Attribute 3 value(s)")],
-    photos: [indexOf("Image Src", "Image URL", "Image URLs", "Images", "Photo URL"), indexOf("Variant image")],
+    photos: findPhotoColumns(header),
     url: indexOf("Product URL", "Source URL"),
   };
   if (indexes.name === undefined || indexes.sku === undefined || indexes.price === undefined) {
@@ -208,10 +227,13 @@ export async function parseSupplierUpload(filename: string, bytes: Buffer, sourc
   const seenSkus = new Set<string>();
   const value = (row: string[], index: number | undefined) => index === undefined ? "" : (row[index] || "").trim();
 
+  let lastRowId = "";
   for (const row of rows) {
-    const id = value(row, indexes.id);
+    const rawId = value(row, indexes.id);
     const sku = value(row, indexes.sku);
     const name = value(row, indexes.name);
+    const id = rawId || (!sku && !name ? lastRowId : "");
+    if (rawId) lastRowId = rawId;
     const markazId = /^MKZ-([^-]+)-.+$/i.exec(sku)?.[1];
     if (id && markazId) aliases.set(id, markazId);
     if (name && (id || sku)) {
@@ -219,12 +241,19 @@ export async function parseSupplierUpload(filename: string, bytes: Buffer, sourc
       if (sku) productDetails.set(sku, row);
     }
     const photos = indexes.photos.flatMap((index) => photoUrls(value(row, index)));
-    if (id && photos.length) groupPhotos.set(id, [...(groupPhotos.get(id) || []), ...photos].slice(0, 48));
+    const photoKey = markazId || (id ? aliases.get(id) || id : "");
+    if (photos.length) {
+      if (id) groupPhotos.set(id, [...(groupPhotos.get(id) || []), ...photos].slice(0, 48));
+      if (photoKey && photoKey !== id) groupPhotos.set(photoKey, [...(groupPhotos.get(photoKey) || []), ...photos].slice(0, 48));
+    }
   }
 
+  let currentRowId = "";
   for (const [rowIndex, row] of rows.entries()) {
     const rawSku = value(row, indexes.sku);
-    const id = value(row, indexes.id);
+    const rawId = value(row, indexes.id);
+    const id = rawId || currentRowId;
+    if (rawId) currentRowId = rawId;
     const type = value(row, indexes.type).toLowerCase();
     if (!rawSku && !value(row, indexes.price)) continue;
     if (type === "variable") continue;
@@ -278,7 +307,9 @@ export async function parseSupplierUpload(filename: string, bytes: Buffer, sourc
     });
     seenSkus.add(rawSku);
     group.photoSources = [...new Set([
-      ...group.photoSources, ...(groupPhotos.get(id) || []),
+      ...group.photoSources,
+      ...(groupPhotos.get(id) || []),
+      ...(groupPhotos.get(groupKey) || []),
       ...indexes.photos.flatMap((index) => photoUrls(value(row, index))),
     ])].slice(0, 12);
   }

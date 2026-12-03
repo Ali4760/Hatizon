@@ -2,8 +2,10 @@
 // restricted to Markaz's image CDN and its documented export-image wrapper.
 export function markazImageUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 2048 || /[\\\u0000-\u001f\u007f]/.test(value)) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
   try {
-    const url = new URL(value);
+    const url = new URL(trimmed);
     if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
     if ((url.hostname === "www.markaz.app" || url.hostname === "markaz.app") &&
         /^\/api\/export\/image\/[^/]+$/.test(url.pathname)) {
@@ -13,8 +15,15 @@ export function markazImageUrl(value: unknown): string | null {
       if (source.hostname !== "static.markaz.app") return null;
       return markazImageUrl(source.href);
     }
-    if (url.hostname !== "static.markaz.app" || url.search ||
-        !/^\/appContentImages\/(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.(?:webp|avif|png|jpe?g)$/i.test(url.pathname)) return null;
+    if (url.hostname !== "static.markaz.app" || url.search) return null;
+    let decodedPath: string;
+    try {
+      decodedPath = decodeURIComponent(url.pathname);
+    } catch {
+      return null;
+    }
+    if (decodedPath.includes("..") || decodedPath.includes("\\")) return null;
+    if (!/^\/appContentImages\/(?:[^/]+\/)*[^/]+\.(?:webp|avif|png|jpe?g)$/i.test(decodedPath)) return null;
     url.hash = "";
     return url.href;
   } catch { return null; }

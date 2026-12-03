@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { CartQuote, CodOrder } from "@/lib/commerce";
 import { CART_QUANTITY_LIMIT, useCart } from "@/components/cart-state";
 import { CheckoutBreadcrumb, CommerceNote, CommerceProductImage, EmptyCart, formatPrice, OrderTotals, readDeliveryCity, rememberDeliveryCity } from "@/components/cart-ui";
+import { saveLocalOrder } from "@/components/order-history";
 import { buildWhatsAppUrl, defaultWhatsAppNumber } from "@/lib/whatsapp";
 
 type QuoteResult = { key: string; quote?: CartQuote; error?: string };
@@ -86,6 +87,9 @@ export function CartPage() {
         return;
       }
       const order = body.order as CodOrder;
+      if (order.trackingToken) {
+        saveLocalOrder({ reference: order.reference, token: order.trackingToken, total: order.quote.total, createdAt: order.createdAt });
+      }
       setPlacedOrder(order);
       removePurchasedItems(order.quote.items.map(({ sku, quantity }) => ({ sku, quantity })));
     } catch {
@@ -121,7 +125,12 @@ export function CartPage() {
           </dl>
           <CommerceNote>Ping support on WhatsApp about your order for faster delivery.</CommerceNote>
           <div className="commerce-action-row">
-            <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="commerce-button commerce-button-primary">
+            {placedOrder.trackingToken && (
+              <Link href={`/track/${encodeURIComponent(placedOrder.trackingToken)}`} className="commerce-button commerce-button-primary">
+                Track your order
+              </Link>
+            )}
+            <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={placedOrder.trackingToken ? "commerce-button" : "commerce-button commerce-button-primary"}>
               <MessageCircle size={18} aria-hidden="true" /> Contact WhatsApp
             </a>
             <Link href="/shop" className="commerce-button">Continue shopping</Link>

@@ -140,6 +140,10 @@
 .hz-banner-image-row { display: flex; gap: 8px; align-items: center; }
 .hz-featured-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .hz-featured-item { font-weight: 600 !important; }
+.hz-order-dispatch { display: grid; gap: 6px; min-width: 175px; }
+.hz-order-dispatch input, .hz-order-dispatch select { min-height: 34px; padding: 5px 8px; font-size: .825rem; }
+.hz-order-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.hz-row-error { color: #8c2321 !important; margin-top: 4px; }
 .hz-import-fields { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 13px; }
 .hz-own-products { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
 .hz-own-products > div { flex: 1 1 260px; max-width: 66ch; }

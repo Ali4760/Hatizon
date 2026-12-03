@@ -45,7 +45,7 @@ export function StoreFooter() {
             <Link href={shopLink(gymCategoryName)}>{gymCategoryName}</Link>
             <Link href={shopLink(techCategoryName)}>{techCategoryName}</Link>
           </div>
-          <div><h2>Help</h2><Link href="/help/delivery">Delivery</Link><Link href="/help/returns">Returns and warranty</Link><Link href="/help/contact">Contact</Link></div>
+          <div><h2>Help</h2><Link href="/track">Track your order</Link><Link href="/help/delivery">Delivery</Link><Link href="/help/returns">Returns and warranty</Link><Link href="/help/contact">Contact</Link></div>
           <div><h2>Hatizon</h2><Link href="/help/privacy">Privacy</Link><Link href="/help/terms">Terms</Link></div>
         </div>
         <div className="footer-bottom"><span>© {new Date().getFullYear()} Hatizon</span><span>Pakistan <span aria-hidden="true">·</span> PKR</span></div>

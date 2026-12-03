@@ -257,11 +257,14 @@ export async function importProductDrafts(products: ProductInput[], options: { f
       (product.source && product.sourceId && row.source === product.source && row.sourceId === product.sourceId));
     if (existing) {
       if (options.fillMissingImages && product.source === "markaz" && existing.source === product.source &&
-          existing.sourceId === product.sourceId && product.images.length && !existing.images.length) {
-        existing.images = product.images;
-        existing.updatedAt = new Date().toISOString();
-        await backend.put(existing);
-        imagesUpdated += 1;
+          existing.sourceId === product.sourceId && product.images.length) {
+        const merged = [...new Set([...existing.images, ...product.images])].slice(0, 12);
+        if (merged.length > existing.images.length) {
+          existing.images = merged;
+          existing.updatedAt = new Date().toISOString();
+          await backend.put(existing);
+          imagesUpdated += 1;
+        } else skipped += 1;
       } else skipped += 1;
       continue;
     }

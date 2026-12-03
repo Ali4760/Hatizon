@@ -10,6 +10,8 @@ test("Markaz export image links resolve to the original CDN image", () => {
   assert.equal(catalogImageUrl(exported), source);
   assert.equal(markazImageUrl(source), source);
   assert.equal(markazImageUrl(source + "#photo"), source);
+  const spaced = "https://static.markaz.app/appContentImages/858568692126/Main%20Image%20(1).jpg";
+  assert.equal(markazImageUrl(`https://www.markaz.app/api/export/image/Main%20Image%20(1).jpg?src=${encodeURIComponent(spaced)}`), spaced);
 });
 
 test("all five image rows retain distinct original URLs", () => {

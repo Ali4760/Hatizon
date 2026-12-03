@@ -1,4 +1,4 @@
-import { formatPkr, type CartQuote } from "./commerce";
+import { formatPkr, type CartQuote, type CodOrder, type CodOrderStatus } from "./commerce";
 
 export const defaultWhatsAppNumber = "923488298302";
 
@@ -48,4 +48,28 @@ export function buildWhatsAppUrl(number: string, quote: CartQuote, customer?: Wh
 
 export function whatsAppChatUrl(number: string, text = "Hello Hatizon, I have a question.") {
   return `https://wa.me/${digitsOnly(number) || defaultWhatsAppNumber}?text=${encodeURIComponent(text)}`;
+}
+
+const statusLine: Record<CodOrderStatus, string> = {
+  pending: "has been received and is pending confirmation",
+  confirmed: "is confirmed and being packed",
+  shipped: "has been dispatched",
+  delivered: "has arrived / been delivered",
+  cancelled: "has been cancelled",
+};
+
+export function buildCustomerStatusWhatsAppUrl(order: CodOrder, origin = "") {
+  const phone = digitsOnly(order.customer.phone);
+  const trackUrl = origin && order.trackingToken ? `${origin.replace(/\/$/, "")}/track/${order.trackingToken}` : "";
+  const lines = [
+    `Hello ${order.customer.name}, your Hatizon order *${order.reference}* ${statusLine[order.status]}.`,
+    ...(order.courier || order.trackingNumber
+      ? [`Courier: ${order.courier || "Standard"}${order.trackingNumber ? ` · Tracking: ${order.trackingNumber}` : ""}`]
+      : []),
+    `COD Total: ${formatPkr(order.quote.total)}`,
+    ...(trackUrl ? [`Track live status: ${trackUrl}`] : []),
+    "",
+    "Reply here if you have any questions.",
+  ];
+  return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`;
 }

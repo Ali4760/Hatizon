@@ -62,9 +62,25 @@ export interface CodCustomer {
 export interface CodOrder {
   id: string;
   reference: string;
+  trackingToken?: string;
   customer: CodCustomer;
   quote: CartQuote;
   status: CodOrderStatus;
+  courier?: string;
+  trackingNumber?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicTrackOrder {
+  reference: string;
+  trackingToken: string;
+  status: CodOrderStatus;
+  customerName: string;
+  city: string;
+  courier?: string;
+  trackingNumber?: string;
+  quote: CartQuote;
   createdAt: string;
   updatedAt: string;
 }

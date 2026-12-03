@@ -142,6 +142,30 @@
   gap: 10px;
 }
 
+.commerce-track-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.commerce-track-steps li {
+  padding: 9px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--commerce-border);
+  color: var(--commerce-muted);
+  font-size: .8125rem;
+  text-align: center;
+}
+
+.commerce-track-steps li.done {
+  border-color: var(--commerce-accent);
+  background: #f5f2ff;
+  color: #32276d;
+}
+
 .commerce-summary-footnote {
   display: flex;
   justify-content: center;
@@ -592,4 +616,5 @@
   .commerce-quantity { width: 106px; }
   .commerce-line-actions { grid-template-columns: auto auto; align-items: center; }
   .commerce-fields-grid { grid-template-columns: minmax(0, 1fr); }
+  .commerce-track-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

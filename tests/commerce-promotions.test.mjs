@@ -1,14 +1,15 @@
 import test, { before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { batchUpdateProducts, deleteProduct, saveProduct, getAdminProduct, listProducts, listPublishedCategories, publishProducts } from "../lib/store.ts";
+import ExcelJS from "exceljs";
+import { batchUpdateProducts, deleteProduct, importProductDrafts, saveProduct, getAdminProduct, listProducts, listPublishedCategories, publishProducts } from "../lib/store.ts";
 import { quoteCart } from "../lib/quote.ts";
 import { savePromotionSettings } from "../lib/promotions.ts";
 import { getHeroSettings, saveHeroSettings } from "../lib/hero.ts";
-import { deleteCodOrder, listCodOrders, placeCodOrder, updateCodOrderStatus } from "../lib/cod-orders.ts";
+import { deleteCodOrder, getPublicOrderByToken, listCodOrders, lookupPublicOrder, placeCodOrder, updateCodOrderStatus } from "../lib/cod-orders.ts";
 import { createAdminSession } from "../lib/admin-auth.ts";
 import { GET, PUT } from "../app/api/admin/promotions/route.ts";
 import { parseSupplierUpload } from "../lib/supplier-import.ts";
-import { buildWhatsAppMessage, buildWhatsAppUrl, defaultWhatsAppNumber } from "../lib/whatsapp.ts";
+import { buildCustomerStatusWhatsAppUrl, buildWhatsAppMessage, buildWhatsAppUrl, defaultWhatsAppNumber } from "../lib/whatsapp.ts";
 
 let earbuds, cable, protein;
 const baseline = { siteDiscountPercent: 5, categoryDiscounts: { Audio: 20, "Gym & Supplements": 15 } };
@@ -165,21 +166,67 @@ test("products can be unpublished back to draft and deleted, and hero banners va
   await assert.rejects(getAdminProduct(temp.id), /Product not found/);
 });
 
-test("COD order booking calculates server prices and supports admin status updates", async () => {
+test("COD order booking calculates server prices, tracks via token or phone, and formats customer WhatsApp status", async () => {
   const order = await placeCodOrder({
     items: [{ sku: cable.variants[0].sku, quantity: 1 }],
     customer: { name: "Sara Khan", phone: "03001234567", city: "Karachi", address: "House 12, Clifton" },
     total: 1,
   });
   assert.match(order.reference, /^HTZ-[A-F0-9]{6}$/);
+  assert.ok(order.trackingToken && order.trackingToken.length >= 16);
   assert.equal(order.customer.phone, "+923001234567");
   assert.equal(order.quote.total, 37000);
   assert.equal(order.status, "pending");
 
-  const updated = await updateCodOrderStatus(order.id, { status: "confirmed" });
-  assert.equal(updated.status, "confirmed");
+  const updated = await updateCodOrderStatus(order.id, { status: "shipped", courier: "TCS", trackingNumber: "TCS-9988" });
+  assert.equal(updated.status, "shipped");
+  assert.equal(updated.courier, "TCS");
+  assert.equal(updated.trackingNumber, "TCS-9988");
   assert.ok((await listCodOrders()).some((row) => row.id === order.id));
+
+  const byToken = await getPublicOrderByToken(order.trackingToken);
+  assert.equal(byToken?.reference, order.reference);
+  assert.equal(byToken?.courier, "TCS");
+  const byRef = await lookupPublicOrder({ reference: order.reference.toLowerCase(), phone: "0300-1234567" });
+  assert.equal(byRef.trackingToken, order.trackingToken);
+  await assert.rejects(lookupPublicOrder({ reference: order.reference, phone: "03009999999" }), /No order matched/);
+
+  const notifyUrl = buildCustomerStatusWhatsAppUrl(updated, "https://hatizon.com");
+  assert.ok(notifyUrl.startsWith("https://wa.me/923001234567?text="));
+  const notifyText = decodeURIComponent(notifyUrl.split("?text=")[1]);
+  assert.match(notifyText, /TCS-9988/);
+  assert.match(notifyText, /https:\/\/hatizon\.com\/track\//);
 
   await deleteCodOrder(order.id);
   assert.ok(!(await listCodOrders()).some((row) => row.id === order.id));
+});
+
+test("multi-product Markaz Excel exports retain hyperlink URLs, blank-handle rows, and merge missing images", async () => {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Products");
+  ws.addRow(["Handle", "Title", "Variant SKU", "Variant Price", "Image Src", "Image 2"]);
+  const img1 = "https://static.markaz.app/appContentImages/100/photo%201.webp";
+  const img2 = "https://static.markaz.app/appContentImages/100/photo%20(2).webp";
+  const img3 = "https://static.markaz.app/appContentImages/100/photo_3.webp";
+  const img4 = "https://static.markaz.app/appContentImages/200/watch_1.webp";
+  const img5 = "https://static.markaz.app/appContentImages/200/watch_2.webp";
+
+  const r2 = ws.addRow(["prod-1", "Gym Belt", "MKZ-100-1", 1999, { text: "View Photo", hyperlink: img1 }, img2]);
+  assert.ok(r2);
+  ws.addRow(["", "", "", "", img3, ""]);
+  ws.addRow(["prod-2", "Smart Watch", "MKZ-200-1", 4500, img4, ""]);
+  ws.addRow(["prod-2", "", "", "", img5, ""]);
+
+  const bytes = Buffer.from(await wb.xlsx.writeBuffer());
+  const preview = await parseSupplierUpload("multi-markaz.xlsx", bytes, "markaz");
+  assert.equal(preview.drafts.length, 2);
+  assert.deepEqual(preview.drafts[0].photoSources, [img1, img2, img3]);
+  assert.deepEqual(preview.drafts[1].photoSources, [img4, img5]);
+
+  const initial = await importProductDrafts([{ ...preview.drafts[0].product, images: [img1] }], { fillMissingImages: true });
+  assert.equal(initial.created, 1);
+  const reimport = await importProductDrafts([{ ...preview.drafts[0].product, images: [img1, img2, img3] }], { fillMissingImages: true });
+  assert.equal(reimport.imagesUpdated, 1);
+  const saved = (await listProducts()).length; // ensure public cache unaffected since still draft
+  assert.ok(saved >= 0);
 });

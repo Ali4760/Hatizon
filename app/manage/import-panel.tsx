@@ -6,7 +6,7 @@ import { formatPkr } from "@/lib/commerce";
 import { errorText, managerApi } from "./manager-api";
 
 type Preview = { products: Array<{ name: string; variants: number; images: number; price: number }>;
-  warnings: string[]; approvedImages: number; imageCount: number; imageMode: "direct" | "download" };
+  warnings: string[]; approvedImages: number; imageCount: number; rejectedUrls?: string[]; imageMode: "direct" | "download" };
 type Report = { created: number; skipped: number; imagesUpdated: number; linkedImages: number; importedImages: number; missingImages: number; warnings: string[] };
 
 export function ImportPanel({ imported, addProduct, showCatalog }: {
@@ -92,7 +92,8 @@ export function ImportPanel({ imported, addProduct, showCatalog }: {
       </table></div> : <p>No valid products were found. Check the file and try again.</p>}
       {preview.warnings.length > 0 && <ul className="hz-import-warnings">{preview.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
       {preview.imageCount > 0 && <p className="hz-manager-notice">
-        {preview.approvedImages} of {preview.imageCount} photo links can be displayed directly from Markaz. Product photos remain hosted by Markaz. Re-importing fills empty galleries on existing Markaz listings.
+        {preview.approvedImages} of {preview.imageCount} photo links can be displayed directly from Markaz. Product photos remain hosted by Markaz. Re-importing fills missing images on existing Markaz listings.
+        {preview.rejectedUrls && preview.rejectedUrls.length > 0 && <> Skipped links: {preview.rejectedUrls.join(", ")}</>}
       </p>}
       <label className="hz-checkbox-label"><input type="checkbox" checked={permission} onChange={(event) => setPermission(event.target.checked)} />
         Hatizon has permission to use the supplier's product data and photos.</label>

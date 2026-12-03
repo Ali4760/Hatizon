@@ -42,6 +42,8 @@ export interface CatalogBackend {
   putSetting(name: string, value: unknown): Promise<void>;
   listOrders(): Promise<CodOrder[]>;
   getOrder(id: string): Promise<CodOrder | null>;
+  getOrderByToken(token: string): Promise<CodOrder | null>;
+  findOrderByReference(reference: string): Promise<CodOrder | null>;
   putOrder(order: CodOrder): Promise<void>;
   removeOrder(id: string): Promise<void>;
 }
@@ -90,6 +92,14 @@ async function firestoreBackend(): Promise<CatalogBackend> {
       const doc = await orders.doc(id).get();
       return doc.exists ? (doc.data() as CodOrder) : null;
     },
+    async getOrderByToken(token) {
+      const snapshot = await orders.where("trackingToken", "==", token).limit(1).get();
+      return snapshot.empty ? null : (snapshot.docs[0].data() as CodOrder);
+    },
+    async findOrderByReference(reference) {
+      const snapshot = await orders.where("reference", "==", reference).limit(1).get();
+      return snapshot.empty ? null : (snapshot.docs[0].data() as CodOrder);
+    },
     async putOrder(order) {
       await orders.doc(order.id).set(withoutUndefined(order));
     },
@@ -135,6 +145,14 @@ function memoryBackend(): CatalogBackend {
         .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
     },
     async getOrder(id) { return orders.has(id) ? structuredClone(orders.get(id)!) : null; },
+    async getOrderByToken(token) {
+      for (const order of orders.values()) if (order.trackingToken === token) return structuredClone(order);
+      return null;
+    },
+    async findOrderByReference(reference) {
+      for (const order of orders.values()) if (order.reference === reference) return structuredClone(order);
+      return null;
+    },
     async putOrder(order) { orders.set(order.id, structuredClone(order)); },
     async removeOrder(id) { orders.delete(id); },
   };
